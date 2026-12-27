@@ -1,0 +1,827 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8d6bcc1..a202787 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -25,6 +25,40 @@ jobs:
+       - name: Packages build into tarballs
+         run: npm run pack
+ 
++  mysql:
++    name: Table view · ${{ matrix.image }}
++    runs-on: ubuntu-latest
++    strategy:
++      fail-fast: false
++      matrix:
++        include:
++          - image: mysql:8
++            ping: mysqladmin ping -h 127.0.0.1 -pfeel
++          - image: mariadb:11
++            ping: healthcheck.sh --connect --innodb_initialized
++    services:
++      db:
++        image: ${{ matrix.image }}
++        env:
++          MYSQL_ROOT_PASSWORD: feel
++        ports:
++          - 3306:3306
++        options: >-
++          --health-cmd "${{ matrix.ping }}"
++          --health-interval 5s
++          --health-timeout 5s
++          --health-retries 20
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with:
++          node-version: 22
++          cache: npm
++      - run: npm ci
++      - run: node --test tests/mysql-table-view.test.js
++        env:
++          FEEL_MYSQL_URL: mysql://root:feel@127.0.0.1:3306/
++
+   browser:
+     name: Graph browser regression checks
+     runs-on: ubuntu-latest
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 414bb18..4b99806 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,9 @@
+ 
+ ## 0.2.1 — Unreleased
+ 
++- **MySQL / MariaDB table view**: `feel({ database: 'mysql://…' })` shows columns,
++  primary key and foreign keys in both directions. Setup checks probe the
++  connection. Change history stays Postgres-only.
+ - Exclude Feel's own client frames when Vite serves workspace packages through
+   `/@fs/` URLs, keeping runtime requests connected to their component graphs on Linux.
+ - Added `@feel-dev/init`: stack/workspace detection, preview and confirmation,
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index 1110dab..5c5ead9 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -28,7 +28,7 @@ packages/
+                 the agent as a route handler, stack mapping through Next's sourcemaps
+   client/       Browser: Alt + right-click, React fiber chain, fetch/XHR/axios capture, the panel (list + graph)
+   agent/        Node, inside Vite or Next dev: source lookup, stack → original lines, call graph,
+-                static "possible calls", import resolution, SQL parsing, Postgres inspection
++                static "possible calls", import resolution, SQL parsing, Postgres / MySQL inspection
+   node/         Backend: Express, Next route handler, pg, mysql2 and Drizzle instrumentation
+                 (X-Feel-Route header, per-request context)
+   init/         Interactive setup CLI: detection, syntax edits, preview and backups
+@@ -48,6 +48,17 @@ Each file starts with a comment explaining its job — start there.
+ 3. If it's user-visible, try it in the demo (or add the pattern to the demo).
+ 4. `npm test` must pass — CI runs it on Linux and Windows, Node 20 and 22.
+ 
++### MySQL / MariaDB table view
++
++`tests/mysql-table-view.test.js` checks the table view on a real server; without
++`FEEL_MYSQL_URL` that part is skipped. CI runs it on MySQL 8 and MariaDB. The
++test creates its own databases and drops them afterwards:
++
++```bash
++docker run -d --rm --name feel-mysql -e MYSQL_ROOT_PASSWORD=feel -p 3307:3306 mysql:8
++FEEL_MYSQL_URL=mysql://root:feel@127.0.0.1:3307/ node --test tests/mysql-table-view.test.js
++```
++
+ ### Graph browser checks
+ 
+ These checks need Chromium, but no database. CI runs them in a separate job.
+diff --git a/README.md b/README.md
+index fdd621b..6fffaac 100644
+--- a/README.md
++++ b/README.md
+@@ -40,8 +40,8 @@ Every step opens the actual code. Calls a component *could* make but hasn't yet
+ - **Possible calls**: static analysis of calls not made yet (dashed in the graph)
+ - **ORMs**: Prisma and Drizzle queries show their SQL, tables and the line in your code
+   that asked for them — also for calls not made yet
+-- **Database view** (Postgres): columns, keys, foreign keys both ways, and — opt-in —
+-  every change, linked to the request and component that caused it
++- **Database view** (Postgres, MySQL, MariaDB): columns, keys, foreign keys both ways, and —
++  opt-in, Postgres only — every change, linked to the request and component that caused it
+ - **Dev only**: nothing is added to production builds
+ 
+ ## Quick start
+@@ -121,14 +121,14 @@ Full guide: [packages/next/README.md](packages/next/README.md).
+ | Imports | relative, Vite `resolve.alias`, tsconfig/jsconfig `paths` + `baseUrl`, `package.json` `"imports"` |
+ | Backend | Express 4 and 5 — ES modules or CommonJS, routers, `app.use` mounts, controllers; Next.js Route Handlers (`app/**/route.ts`) and Pages Router API routes (`pages/api/**`) |
+ | Database | Postgres: queries per request, tables, structure, change history — through `pg`, **Prisma** (7, or 6 with `@prisma/adapter-pg`) or **Drizzle** (`drizzle-orm/node-postgres`) |
+-| | **MySQL / MariaDB**: queries per request, tables, timing and the line in your code — through `mysql2` (callbacks or `mysql2/promise`, pools, `getConnection`, transactions, prepared statements) or **Drizzle** (`drizzle-orm/mysql2`) |
++| | **MySQL / MariaDB**: queries per request, tables, structure, timing and the line in your code — through `mysql2` (callbacks or `mysql2/promise`, pools, `getConnection`, transactions, prepared statements) or **Drizzle** (`drizzle-orm/mysql2`) |
+ | Other ORMs on `pg` | Knex, Sequelize, TypeORM, …: SQL and tables per request; the line in your code when the ORM keeps it on the stack |
+ | Layout | frontend and backend in one folder or side by side (`client/` + `server/`) |
+ 
+ ## Not yet
+ 
+ - **Prisma's Rust engine** (Prisma 6 and older without a driver adapter) — its queries don't go through `pg`
+-- **MySQL table view and change history** — MySQL queries and tables show per request, but the table view is Postgres only
++- **MySQL change history** — the table view shows columns, keys and foreign keys, but recording changes is Postgres only
+ - **Other MySQL paths**: the `mysql` and `mariadb` drivers, and Prisma on MySQL; `PoolCluster` is best effort (a query's line may be missing)
+ - **SQLite** — the static side understands Drizzle's SQLite tables, the runtime side doesn't yet
+ - **Next.js beyond Route Handlers**: Server Actions, data fetched inside Server Components, `middleware.ts` / `proxy.ts`, the edge runtime, `output: 'export'`, and Next before 16 (Server Components still get their DOM tags; a Server Component that renders a client one isn't in its chain)
+@@ -145,7 +145,7 @@ Want one of these? See [CONTRIBUTING.md](CONTRIBUTING.md) — PRs very welcome.
+ | [`@feel-dev/vite-plugin`](packages/vite-plugin) | Vite | tags every JSX element with its file:line, tags components, injects the client |
+ | [`@feel-dev/next`](packages/next) | Next.js | the same for Next (a loader for Turbopack and webpack), wraps route handlers, serves the agent from a route |
+ | [`@feel-dev/client`](packages/client) | browser | Alt + right-click, React fiber chain, captures fetch/XHR/axios with stack traces, the panel |
+-| [`@feel-dev/agent`](packages/agent) | Vite / Next dev server | maps stacks through sourcemaps, builds the call graph, static analysis, reads Postgres |
++| [`@feel-dev/agent`](packages/agent) | Vite / Next dev server | maps stacks through sourcemaps, builds the call graph, static analysis, reads Postgres / MySQL |
+ | [`@feel-dev/node`](packages/node) | your backend | reports the Express route or Next route handler, the handler and SQL of each request (raw `pg`/`mysql2`, Prisma, Drizzle) in a response header |
+ 
+ ## Try the demo
+diff --git a/package-lock.json b/package-lock.json
+index 32c2b2d..81c4497 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1379,7 +1379,6 @@
+       "version": "26.6.3",
+       "resolved": "https://registry.npmjs.org/@types/node/-/node-26.6.3.tgz",
+       "integrity": "sha512-dsqMQQoeTLqu9wynDD00q573mNzso3IdQOAfHRJqLCcmCFPoGo9A1bDpUcv/9tnKpErQWv9uKeGfl37EIS02Yg==",
+-      "devOptional": true,
+       "license": "MIT",
+       "peer": true,
+       "dependencies": {
+@@ -1480,7 +1479,6 @@
+       "version": "1.1.2",
+       "resolved": "https://registry.npmjs.org/aws-ssl-profiles/-/aws-ssl-profiles-1.1.2.tgz",
+       "integrity": "sha512-NZKeq9AfyQvEeNlN0zSYAaWrmBffJh3IELMZfRpJVWgrpEbtEpnjvzqBPf+mxoI287JohRDoa+/nsfqqiZmF6g==",
+-      "devOptional": true,
+       "license": "MIT",
+       "engines": {
+         "node": ">= 6.0.0"
+@@ -2537,7 +2535,6 @@
+       "version": "2.3.1",
+       "resolved": "https://registry.npmjs.org/generate-function/-/generate-function-2.3.1.tgz",
+       "integrity": "sha512-eeB5GfMNeevm/GRYq20ShmsaGcmI81kIX2K9XQx5miC8KdHaC6Jm0qQ8ZNeGOi7wYB8OsdxKs+Y2oVuTFuVwKQ==",
+-      "devOptional": true,
+       "license": "MIT",
+       "dependencies": {
+         "is-property": "^1.0.2"
+@@ -2800,7 +2797,6 @@
+       "version": "1.0.2",
+       "resolved": "https://registry.npmjs.org/is-property/-/is-property-1.0.2.tgz",
+       "integrity": "sha512-Ks/IoX00TtClbGQr4TWXemAnktAQvYB7HzcCxDGqEZU6oCmb2INHuOoKxbtR+HFkmYWBKv/dOZtGRiAjDhj92g==",
+-      "devOptional": true,
+       "license": "MIT"
+     },
+     "node_modules/js-tokens": {
+@@ -2844,7 +2840,6 @@
+       "version": "5.3.2",
+       "resolved": "https://registry.npmjs.org/long/-/long-5.3.2.tgz",
+       "integrity": "sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==",
+-      "devOptional": true,
+       "license": "Apache-2.0"
+     },
+     "node_modules/loose-envify": {
+@@ -2873,7 +2868,6 @@
+       "version": "1.1.5",
+       "resolved": "https://registry.npmjs.org/lru.min/-/lru.min-1.1.5.tgz",
+       "integrity": "sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==",
+-      "devOptional": true,
+       "license": "MIT",
+       "engines": {
+         "bun": ">=1.0.0",
+@@ -3079,7 +3073,6 @@
+       "version": "3.24.5",
+       "resolved": "https://registry.npmjs.org/mysql2/-/mysql2-3.24.5.tgz",
+       "integrity": "sha512-X6Ujsr2QSkkLpkQGjxzpKRAPn9nu4axpR63ntBzquFVEvPOArgbUQ1sJjFKI7hnaYtiVZxa17Z7q18KSubW0IQ==",
+-      "devOptional": true,
+       "license": "MIT",
+       "dependencies": {
+         "aws-ssl-profiles": "^1.1.2",
+@@ -3101,7 +3094,6 @@
+       "version": "1.1.6",
+       "resolved": "https://registry.npmjs.org/named-placeholders/-/named-placeholders-1.1.6.tgz",
+       "integrity": "sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w==",
+-      "devOptional": true,
+       "license": "MIT",
+       "dependencies": {
+         "lru.min": "^1.1.0"
+@@ -4017,7 +4009,6 @@
+       "version": "1.5.2",
+       "resolved": "https://registry.npmjs.org/sql-escaper/-/sql-escaper-1.5.2.tgz",
+       "integrity": "sha512-6CKD38c31SENivxOADeMNLdukOnUxUcflKtzVWzace7Riv1v7cAEym5Cx9Q7gYZ3ezIJI7ZpqecQq8cqNeSSFg==",
+-      "devOptional": true,
+       "license": "MIT",
+       "engines": {
+         "bun": ">=1.0.0",
+@@ -4202,7 +4193,6 @@
+       "version": "8.9.0",
+       "resolved": "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz",
+       "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==",
+-      "devOptional": true,
+       "license": "MIT",
+       "peer": true
+     },
+@@ -4554,6 +4544,7 @@
+         "@babel/traverse": "^7.26.0",
+         "@jridgewell/trace-mapping": "^0.3.31",
+         "magic-string": "^0.30.0",
++        "mysql2": "^3.15.3",
+         "pg": "^8.13.0",
+         "pgsql-ast-parser": "^12.0.0"
+       },
+diff --git a/packages/agent/README.md b/packages/agent/README.md
+index d59273e..9938272 100644
+--- a/packages/agent/README.md
++++ b/packages/agent/README.md
+@@ -2,4 +2,4 @@
+ 
+ Internal part of Feel (setup guide: `@feel-dev/vite-plugin`) — installed and used by `@feel-dev/vite-plugin` and `@feel-dev/next`, not directly.
+ 
+-Runs inside the Vite dev server at `/__feel/*`: source lookup, mapping browser stack traces through Vite's sourcemaps, the static call graph, "possible calls", SQL table extraction and Postgres inspection.
++Runs inside the Vite dev server at `/__feel/*`: source lookup, mapping browser stack traces through Vite's sourcemaps, the static call graph, "possible calls", SQL table extraction and Postgres / MySQL / MariaDB inspection.
+diff --git a/packages/agent/package.json b/packages/agent/package.json
+index 0e5f52d..aac4af0 100644
+--- a/packages/agent/package.json
++++ b/packages/agent/package.json
+@@ -30,6 +30,7 @@
+     "@babel/traverse": "^7.26.0",
+     "@jridgewell/trace-mapping": "^0.3.31",
+     "magic-string": "^0.30.0",
++    "mysql2": "^3.15.3",
+     "pg": "^8.13.0",
+     "pgsql-ast-parser": "^12.0.0"
+   }
+diff --git a/packages/agent/src/diagnostics.js b/packages/agent/src/diagnostics.js
+index f5477cf..e66f9fe 100644
+--- a/packages/agent/src/diagnostics.js
++++ b/packages/agent/src/diagnostics.js
+@@ -43,13 +43,13 @@ export async function diagnose({ root, projectRoot, configured, mysql, probe })
+     checks.push({ id: 'prisma', label: 'Prisma SQL capture', status: major < 7 && !adapter ? 'warning' : 'unknown', message: major < 7 && !adapter ? 'Prisma 6 and older using the Rust engine bypass pg. Use a supported Postgres driver adapter, or expect component/API tracing without runtime SQL.' : 'Check observed SQL to verify capture. Declaring an adapter package alone does not prove that the app uses it.' });
+   }
+   if (!configured) checks.push({ id: 'database', label: 'Table inspection', status: 'optional', message: 'No database configured. Component, API and instrumented SQL tracing work without a table-view connection. Pass the database option to enable table details.' });
+-  else if (mysql) checks.push({ id: 'database', label: 'Table inspection', status: 'warning', message: 'MySQL query capture is supported; table structure inspection currently requires Postgres.' });
+   else {
++    const server = mysql ? 'MySQL / MariaDB' : 'Postgres';
+     try {
+       await probe();
+-      checks.push({ id: 'database', label: 'Table inspection', status: 'ok', message: 'Postgres connection succeeded. Table access still depends on this database user’s permissions.' });
++      checks.push({ id: 'database', label: 'Table inspection', status: 'ok', message: `${server} connection succeeded. Table access still depends on this database user’s permissions.${mysql ? ' Change history is Postgres-only for now.' : ''}` });
+     } catch {
+-      checks.push({ id: 'database', label: 'Table inspection', status: 'error', message: 'Could not connect to Postgres. Check the database option, credentials and whether your development database is running.' });
++      checks.push({ id: 'database', label: 'Table inspection', status: 'error', message: `Could not connect to ${server}. Check the database option, credentials and whether your development database is running.` });
+     }
+   }
+   return { checks };
+diff --git a/packages/agent/src/index.js b/packages/agent/src/index.js
+index ae9d08a..b1e431a 100644
+--- a/packages/agent/src/index.js
++++ b/packages/agent/src/index.js
+@@ -25,6 +25,7 @@ import { resolveStack, viteFrameLocator } from './stack.js';
+ import { resolveHandler } from './handler.js';
+ import { tablesInSql } from './sql.js';
+ import { createDb } from './db.js';
++import { createMysqlDb } from './mysql-db.js';
+ import { possibleCalls } from './static.js';
+ import { setViteAliases } from './resolve.js';
+ import { diagnose } from './diagnostics.js';
+@@ -45,8 +46,6 @@ const BUILD_DIRS = new Set(['.next', 'dist', 'build', '.vite', 'coverage', '.sve
+ const LANGUAGES = { js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript' };
+ 
+ const MYSQL_URL = /^(mysql2?|mariadb):\/\//i;
+-const MYSQL_TABLE_VIEW =
+-  'Table view is Postgres-only for now — feel({ database }) got a MySQL URL. MySQL queries and tables still show per request.';
+ 
+ class HttpError extends Error {
+   constructor(status, message) {
+@@ -62,8 +61,8 @@ class HttpError extends Error {
+ // getModule:   url → { file, map } from Vite's module graph (for /stack)
+ // locateFrame: instead of getModule — (rawUrl, line, col, { origin }) →
+ //              { file, line, column } | { lib } | null (see stack.js)
+-// database:    optional Postgres connection string (for /db/*). A MySQL URL
+-//              is accepted, but the table view is Postgres-only for now.
++// database:    optional Postgres or MySQL / MariaDB connection string (for
++//              /db/*). Change history is Postgres-only for now.
+ // aliases:     Vite's resolved resolve.alias, so '@/…' imports can be followed
+ // editorUrl:   (absPath, line) → URL that opens the file in the editor
+ //
+@@ -74,13 +73,10 @@ export function createAgentHandler({ root, projectRoot, getModule, locateFrame,
+   const rootDir = path.resolve(root);
+   const projectDir = projectRoot ? path.resolve(projectRoot) : findProjectRoot(rootDir);
+   setViteAliases(aliases, rootDir);
+-  // MySQL queries and tables still show per request (they come from
+-  // @feel-dev/node); only the table view below needs Postgres. Never hand a
+-  // MySQL URL to pg — it would try to connect.
++  // Never hand a MySQL URL to pg — it would try to connect.
+   const isMysql = typeof database === 'string' && MYSQL_URL.test(database);
+-  const db = database && !isMysql ? createDb(database) : null;
++  const db = database ? (isMysql ? createMysqlDb : createDb)(database) : null;
+   const requireDb = () => {
+-    if (isMysql) throw new HttpError(501, MYSQL_TABLE_VIEW);
+     if (!db) throw new HttpError(503, 'No database configured — pass feel({ database: url })');
+     return db;
+   };
+@@ -168,9 +164,6 @@ export function createAgentHandler({ root, projectRoot, getModule, locateFrame,
+     async 'GET /db/changes'(q) {
+       const request = q.get('request');
+       if (!request) throw new HttpError(400, 'Missing ?request=');
+-      // The panel asks after every write — answer "no tracked changes"
+-      // quietly instead of an error each time.
+-      if (isMysql) return { audit: false, changes: [] };
+       return requireDb().changesForRequest(request);
+     },
+ 
+diff --git a/packages/agent/src/mysql-db.js b/packages/agent/src/mysql-db.js
+new file mode 100644
+index 0000000..83378e9
+--- /dev/null
++++ b/packages/agent/src/mysql-db.js
+@@ -0,0 +1,142 @@
++// Layer 3 — the MySQL / MariaDB twin of db.js: table structure and relations.
++//
++// Everything comes from information_schema, in the same shape db.js returns, so
++// the panel doesn't care which database it is. Change history (the audit
++// triggers) is Postgres-only for now: `auditSupported: false` tells the panel
++// not to offer it.
++//
++// Every column has an alias: MySQL 8 returns information_schema's column names
++// in upper case, MariaDB as written in the query.
++
++import mysql from 'mysql2/promise';
++
++const QUERY_TIMEOUT = 10000;
++const IDLE_TIMEOUT = 10000;
++
++export function createMysqlDb(connectionString) {
++  // The pool is opened when needed and closed after 10 idle seconds, like pg's
++  // connections. mysql2 would keep them (or, with maxIdle, a timer) forever:
++  // Vite makes a new agent on every config change, and each would leak.
++  let pool = null;
++  let users = 0;
++  let idle = null;
++  async function withPool(work) {
++    clearTimeout(idle);
++    // mysql2 only looks at the URL's parts, so mysql2:// and mariadb:// work too.
++    pool ??= mysql.createPool({ uri: connectionString, connectionLimit: 2, connectTimeout: 3000 });
++    users++;
++    try {
++      return await work(pool);
++    } finally {
++      // unref: the timer alone shouldn't keep a finished process alive.
++      if (--users === 0) idle = setTimeout(closePool, IDLE_TIMEOUT).unref();
++    }
++  }
++  function closePool() {
++    pool.end().catch(() => {});
++    pool = null;
++  }
++
++  // Prepared statements: the values never become part of the SQL text. (With
++  // query(), mysql2 escapes them itself, which isn't safe when the server
++  // runs with NO_BACKSLASH_ESCAPES.)
++  const select = (sql, values = []) =>
++    withPool(async (p) => (await p.execute({ sql, timeout: QUERY_TIMEOUT }, values))[0]);
++
++  async function getTable(requested) {
++    const [server] = await select('SELECT DATABASE() AS db, @@lower_case_table_names AS case_mode, VERSION() AS version');
++    if (!server.db) throw new Error('The MySQL URL has no database name — expected mysql://user:password@host/database');
++    const { db } = server;
++
++    // Are Users and users the same table? Not on Linux (mode 0), but yes on
++    // Windows and macOS. information_schema's own comparison doesn't always
++    // follow that, so the final word on names is here.
++    const fold = (name) => (Number(server.case_mode) === 0 ? name : name.toLowerCase());
++    const same = (a, b) => fold(a) === fold(b);
++
++    const tables = await select('SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?', [db]);
++    const name = tables.find((t) => same(t.name, requested))?.name; // as the database spells it
++    if (!name) return null;
++
++    const [columns, primaryKey, foreignKeys, count] = await Promise.all([
++      select(
++        `SELECT COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable, COLUMN_DEFAULT AS default_value
++         FROM information_schema.COLUMNS
++         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
++         ORDER BY ORDINAL_POSITION`,
++        [db, name],
++      ),
++      select(
++        `SELECT COLUMN_NAME AS name
++         FROM information_schema.KEY_COLUMN_USAGE
++         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_NAME = 'PRIMARY'
++         ORDER BY ORDINAL_POSITION`,
++        [db, name],
++      ),
++      // Every foreign key of this database; both directions are picked out
++      // below. Keys from *other* databases into this one are left out: finding
++      // them means reading every table on the server.
++      select(
++        `SELECT TABLE_NAME AS from_table, COLUMN_NAME AS from_column,
++                REFERENCED_TABLE_SCHEMA AS to_db, REFERENCED_TABLE_NAME AS to_table, REFERENCED_COLUMN_NAME AS to_column
++         FROM information_schema.KEY_COLUMN_USAGE
++         WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME IS NOT NULL
++         ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION`,
++        [db],
++      ),
++      select(`SELECT COUNT(*) AS n FROM ${quoteIdent(db)}.${quoteIdent(name)}`),
++    ]);
++
++    const local = (f) => same(f.to_db, db);
++    const isMariaDb = /mariadb/i.test(server.version);
++
++    return {
++      name,
++      rowCount: Number(count[0].n),
++      columns: columns.map((c) => ({
++        name: c.name,
++        type: c.type,
++        nullable: c.nullable === 'YES',
++        default: isMariaDb ? mariaDbDefault(c.default_value) : c.default_value,
++      })),
++      primaryKey: primaryKey.map((c) => c.name),
++      references: foreignKeys
++        .filter((f) => same(f.from_table, name))
++        .map((f) => ({
++          from_column: f.from_column,
++          to_table: local(f) ? f.to_table : `${f.to_db}.${f.to_table}`,
++          to_column: f.to_column,
++        })),
++      referencedBy: foreignKeys
++        .filter((f) => local(f) && same(f.to_table, name) && !same(f.from_table, name))
++        .map(({ from_table, from_column, to_column }) => ({ from_table, from_column, to_column })),
++      auditSupported: false,
++      audit: false,
++      changes: [],
++      relatedChanges: [],
++    };
++  }
++
++  // The panel asks after every write — answer "no tracked changes" quietly.
++  const changesForRequest = async () => ({ audit: false, changes: [] });
++
++  async function enableAudit() {
++    throw Object.assign(new Error('Change history is Postgres-only for now — the table view works on MySQL / MariaDB.'), { status: 501 });
++  }
++
++  const probe = () => withPool(async (p) => { await p.query({ sql: 'SELECT 1', timeout: 3000 }); });
++  return { getTable, enableAudit, changesForRequest, probe };
++}
++
++// MariaDB (10.2.7+) reports defaults as SQL: 'new' with its quotes, and the
++// word NULL for "defaults to NULL". MySQL reports the plain value.
++function mariaDbDefault(value) {
++  if (value == null || value === 'NULL') return null;
++  const text = /^'([\s\S]*)'$/.exec(value);
++  return text ? text[1].replace(/''/g, "'") : value;
++}
++
++// "order" → "`order`" — safe to put in SQL as an identifier.
++function quoteIdent(name) {
++  return `\`${String(name).replace(/`/g, '``')}\``;
++}
+diff --git a/packages/client/src/panel.js b/packages/client/src/panel.js
+index 0f6334c..33fc06f 100644
+--- a/packages/client/src/panel.js
++++ b/packages/client/src/panel.js
+@@ -746,6 +746,10 @@ function renderTable(t) {
+ 
+   // Changes
+   view.append(el('h4', { textContent: 'RECENT CHANGES' }));
++  if (t.auditSupported === false) {
++    view.append(el('div', { className: 'muted', textContent: 'Change history is Postgres-only for now.' }));
++    return view;
++  }
+   if (!t.audit) {
+     view.append(
+       el(
+diff --git a/packages/next/README.md b/packages/next/README.md
+index adb7c28..6b259d6 100644
+--- a/packages/next/README.md
++++ b/packages/next/README.md
+@@ -26,7 +26,7 @@ import { withFeel } from '@feel-dev/next';
+ 
+ export default withFeel(
+   { /* your Next config — an object or a (phase) => config function */ },
+-  { database: process.env.DATABASE_URL }, // optional, for the table view (Postgres)
++  { database: process.env.DATABASE_URL }, // optional, for the table view (Postgres, MySQL or MariaDB)
+ );
+ ```
+ 
+diff --git a/packages/next/types/index.d.ts b/packages/next/types/index.d.ts
+index 20d8cf8..f91911d 100644
+--- a/packages/next/types/index.d.ts
++++ b/packages/next/types/index.d.ts
+@@ -6,7 +6,7 @@ type ConfigContext = { defaultConfig: NextConfig };
+ type ConfigInput = NextConfig | ((phase: Phase, context: ConfigContext) => NextConfig | Promise<NextConfig>);
+ 
+ export interface FeelOptions {
+-  /** Connection string for the table view (Postgres). */
++  /** Connection string for the table view (Postgres, MySQL or MariaDB). */
+   database?: string;
+   /** Folder with frontend and backend, if not the nearest .git. */
+   projectRoot?: string;
+diff --git a/packages/node/README.md b/packages/node/README.md
+index deade04..259f87b 100644
+--- a/packages/node/README.md
++++ b/packages/node/README.md
+@@ -11,7 +11,7 @@ Backend half of Feel (setup guide: `@feel-dev/vite-plugin`, or `@feel-dev/next`
+   `getConnection()`, transactions, `connection.prepare()` statements — and **Drizzle** (`drizzle-orm/mysql2`). `PoolCluster` is
+   best effort: its queries show up, but the line may be missing
+ - a request id, which Postgres change tracking uses to link row changes back to the request
+-  (MySQL connections aren't tagged — no extra SQL is sent, since the table view is Postgres only)
++  (MySQL connections aren't tagged — no extra SQL is sent, since change history is Postgres only)
+ 
+ ## Use
+ 
+diff --git a/packages/node/src/mysql2.js b/packages/node/src/mysql2.js
+index a190c8c..27e1d17 100644
+--- a/packages/node/src/mysql2.js
++++ b/packages/node/src/mysql2.js
+@@ -12,8 +12,8 @@
+ // open the pooled connection.
+ //
+ // Unlike pg.js, connections are NOT tagged with the request: that tag only
+-// feeds the Postgres audit trigger (agent/db.js), and there is no MySQL table
+-// view yet — so no extra SQL is ever sent.
++// feeds the Postgres audit trigger (agent/db.js), and there is no MySQL change
++// history yet — so no extra SQL is ever sent.
+ 
+ import { AsyncResource } from 'node:async_hooks';
+ import { als, callerSite, callerFile, bindToRequest } from './context.js';
+diff --git a/packages/vite-plugin/README.md b/packages/vite-plugin/README.md
+index cc7b19a..15eb703 100644
+--- a/packages/vite-plugin/README.md
++++ b/packages/vite-plugin/README.md
+@@ -32,7 +32,7 @@ export default defineConfig({
+ });
+ ```
+ 
+-`database` is optional. With it, the panel can show table structure, relations and recent changes (Postgres only — MySQL queries and tables show per request without it).
++`database` is optional. With it (a `postgres://`, `mysql://` or `mariadb://` URL), the panel can show table structure and relations, and recent changes (Postgres only).
+ 
+ **2. Backend** — first line of your server entry file (Express + `pg`, `mysql2`, Prisma or Drizzle):
+ 
+@@ -67,7 +67,7 @@ server: { proxy: { '/api': 'http://localhost:3001' } }
+ | Backend | Express 4/5 (`app.get`, `router.get`, `app.route()`, `app.use('/prefix', router)`) |
+ | Database access | `pg`, `mysql2` (MySQL / MariaDB), Prisma (7, or 6 with `@prisma/adapter-pg`), Drizzle (`node-postgres`, `mysql2`); SQL from other ORMs on `pg` |
+ | Possible queries | `pool.query('SQL')`, `pool.execute('SQL')`, `prisma.<model>.<op>()` (tables from `schema.prisma`, incl. `@@map`), Drizzle `select().from()` / joins / `insert` / `update` / `delete` / `db.query.<table>` (tables from `pgTable('name')`, `mysqlTable`, `sqliteTable`) |
+-| Database | Postgres: tables per query (read/write), columns, keys, foreign keys both ways, change history (opt-in triggers). MySQL / MariaDB: tables per query (read/write) |
++| Database | Postgres: tables per query (read/write), columns, keys, foreign keys both ways, change history (opt-in triggers). MySQL / MariaDB: tables per query (read/write), columns, keys, foreign keys both ways |
+ 
+ ## Requirements
+ 
+diff --git a/packages/vite-plugin/src/index.js b/packages/vite-plugin/src/index.js
+index 717b717..70d0fbf 100644
+--- a/packages/vite-plugin/src/index.js
++++ b/packages/vite-plugin/src/index.js
+@@ -29,9 +29,9 @@ const AXIOS_URL = '/@feel-dev/axios';
+ const AXIOS_ID = '\0feel-axios';
+ const AXIOS_PATCH_FILE = path.join(path.dirname(CLIENT_FILE), 'axios.js').split(path.sep).join('/');
+ 
+-// options.database:    Postgres connection string, so the panel can show table
+-//                      structure and changes (Layer 3). Optional. MySQL URLs
+-//                      are accepted, but the table view is Postgres-only.
++// options.database:    Postgres or MySQL / MariaDB connection string, so the
++//                      panel can show table structure (Layer 3) and, on
++//                      Postgres, changes. Optional.
+ // options.projectRoot: folder holding frontend *and* backend, if the nearest
+ //                      .git above Vite's root isn't it. Optional.
+ export default function feel(options = {}) {
+diff --git a/tests/mysql-table-view.test.js b/tests/mysql-table-view.test.js
+new file mode 100644
+index 0000000..d071e22
+--- /dev/null
++++ b/tests/mysql-table-view.test.js
+@@ -0,0 +1,199 @@
++// The MySQL / MariaDB table view (agent/src/mysql-db.js).
++//
++// What information_schema answers differs between MySQL and MariaDB, so the
++// main tests need a real server: set FEEL_MYSQL_URL to one where the user may
++// create databases (CI runs MySQL 8 and MariaDB). They work in a database of
++// their own and drop it afterwards. Without the variable they are skipped.
++
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import mysql from 'mysql2/promise';
++import { createAgentHandler } from '../packages/agent/src/index.js';
++import { createMysqlDb } from '../packages/agent/src/mysql-db.js';
++
++const ROOT = path.dirname(fileURLToPath(import.meta.url));
++const SERVER_URL = process.env.FEEL_MYSQL_URL;
++const UNREACHABLE = 'mysql://u:secret@127.0.0.1:1/x';
++
++function caller(database) {
++  const agent = createAgentHandler({ root: ROOT, projectRoot: ROOT, database });
++  return (method, url) => {
++    const { pathname, searchParams } = new URL(url, 'http://localhost');
++    const headers = { host: 'localhost', 'x-feel': '1' };
++    return agent.handle({ method, pathname, searchParams, headers, readBody: async () => '' });
++  };
++}
++
++// --- Without a server -----------------------------------------------------------
++
++test('mysql: an unreachable server is a connection error, not "Postgres-only"', async () => {
++  const res = await caller(UNREACHABLE)('GET', '/db/table?name=users');
++  assert.equal(res.status, 500);
++  assert.match(res.body.error, /ECONNREFUSED/);
++  assert.ok(!res.body.error.includes('secret'));
++});
++
++test('mysql: change history is off, quietly for reads and with a reason when asked for', async () => {
++  const call = caller(UNREACHABLE); // neither may need a connection
++  assert.deepEqual(await call('GET', '/db/changes?request=abc'), { status: 200, body: { audit: false, changes: [] } });
++  const audit = await call('POST', '/db/audit');
++  assert.equal(audit.status, 501);
++  assert.match(audit.body.error, /Postgres-only/);
++});
++
++test('mysql: diagnostics probe the server and name it', async () => {
++  const { body } = await caller(UNREACHABLE)('GET', '/diagnostics');
++  const check = body.checks.find((c) => c.id === 'database');
++  assert.equal(check.status, 'error');
++  assert.match(check.message, /MySQL/);
++  assert.ok(!JSON.stringify(body).includes('secret'));
++});
++
++// --- With a server --------------------------------------------------------------
++
++test('mysql: table view on a real server', { skip: !SERVER_URL && 'set FEEL_MYSQL_URL' }, async (t) => {
++  const name = `feel_test_${process.pid}`;
++  const other = `${name}_other`;
++  const url = new URL(SERVER_URL);
++  url.pathname = '';
++  const admin = await mysql.createConnection({ uri: url.href, multipleStatements: true });
++  t.after(async () => {
++    await admin.query(`DROP DATABASE IF EXISTS ${name}; DROP DATABASE IF EXISTS ${other}`);
++    await admin.end();
++  });
++
++  await admin.query(`
++    CREATE DATABASE ${other};
++    CREATE TABLE ${other}.regions (id int PRIMARY KEY);
++    CREATE TABLE ${other}.users (id int PRIMARY KEY, elsewhere int);
++    CREATE DATABASE ${name};
++    USE ${name};
++    CREATE TABLE users (
++      id        int AUTO_INCREMENT PRIMARY KEY,
++      email     varchar(255) NOT NULL,
++      status    varchar(20) NOT NULL DEFAULT 'it''s new',
++      nickname  varchar(50) DEFAULT NULL,
++      word      varchar(10) DEFAULT 'NULL',
++      region_id int,
++      FOREIGN KEY (region_id) REFERENCES ${other}.regions (id)
++    );
++    CREATE TABLE orders (
++      id          int AUTO_INCREMENT PRIMARY KEY,
++      user_id     int NOT NULL,
++      approved_by int,
++      parent_id   int,
++      CONSTRAINT orders_user     FOREIGN KEY (user_id)     REFERENCES users (id),
++      CONSTRAINT orders_approver FOREIGN KEY (approved_by) REFERENCES users (id),
++      CONSTRAINT orders_parent   FOREIGN KEY (parent_id)   REFERENCES orders (id)
++    );
++    CREATE TABLE order_lines (
++      line     int NOT NULL,
++      order_id int NOT NULL,
++      PRIMARY KEY (order_id, line),
++      CONSTRAINT lines_order FOREIGN KEY (order_id) REFERENCES orders (id)
++    );
++    CREATE TABLE line_notes (
++      id int PRIMARY KEY, o int, l int,
++      CONSTRAINT notes_line FOREIGN KEY (o, l) REFERENCES order_lines (order_id, line)
++    );
++    CREATE TABLE \`odd \`\`na'me\` (note text);
++    CREATE VIEW active_users AS SELECT id, email FROM users;
++    INSERT INTO users (email) VALUES ('a@x'), ('b@x');
++    INSERT INTO orders (user_id) VALUES (1), (1), (2);
++  `);
++
++  url.pathname = `/${name}`;
++  const call = caller(url.href);
++  const table = async (n) => {
++    const res = await call('GET', `/db/table?name=${encodeURIComponent(n)}`);
++    assert.equal(res.status, 200, res.body.error);
++    return res.body;
++  };
++
++  await t.test('columns, primary key and row count', async () => {
++    const users = await table('users');
++    assert.equal(users.name, 'users');
++    assert.equal(users.rowCount, 2);
++    assert.deepEqual(users.primaryKey, ['id']);
++    // This database's users, not the one next door; in table order.
++    assert.deepEqual(users.columns.map((c) => c.name), ['id', 'email', 'status', 'nickname', 'word', 'region_id']);
++    assert.match(users.columns[0].type, /^int/); // MariaDB says int(11)
++    assert.deepEqual(users.columns[1], { name: 'email', type: 'varchar(255)', nullable: false, default: null });
++  });
++
++  await t.test('defaults read the same on MySQL and MariaDB', async () => {
++    const byName = Object.fromEntries((await table('users')).columns.map((c) => [c.name, c.default]));
++    assert.equal(byName.status, "it's new");
++    assert.equal(byName.nickname, null);
++    assert.equal(byName.word, 'NULL'); // the text, not "no default"
++  });
++
++  await t.test('foreign keys in both directions; self-references only as references', async () => {
++    const orders = await table('orders');
++    assert.deepEqual(orders.references, [
++      { from_column: 'approved_by', to_table: 'users', to_column: 'id' },
++      { from_column: 'parent_id', to_table: 'orders', to_column: 'id' },
++      { from_column: 'user_id', to_table: 'users', to_column: 'id' },
++    ]);
++    assert.deepEqual(orders.referencedBy, [{ from_table: 'order_lines', from_column: 'order_id', to_column: 'id' }]);
++
++    const users = await table('users');
++    assert.deepEqual(users.referencedBy, [
++      { from_table: 'orders', from_column: 'approved_by', to_column: 'id' },
++      { from_table: 'orders', from_column: 'user_id', to_column: 'id' },
++    ]);
++  });
++
++  await t.test('composite keys keep their column order and pairs', async () => {
++    const lines = await table('order_lines');
++    assert.deepEqual(lines.primaryKey, ['order_id', 'line']);
++    assert.deepEqual(lines.referencedBy, [
++      { from_table: 'line_notes', from_column: 'o', to_column: 'order_id' },
++      { from_table: 'line_notes', from_column: 'l', to_column: 'line' },
++    ]);
++  });
++
++  await t.test('a key into another database names that database', async () => {
++    assert.deepEqual((await table('users')).references, [{ from_column: 'region_id', to_table: `${other}.regions`, to_column: 'id' }]);
++  });
++
++  await t.test('views, and names that need quoting', async () => {
++    const view = await table('active_users');
++    assert.equal(view.rowCount, 2);
++    assert.deepEqual(view.primaryKey, []);
++    assert.equal((await table("odd `na'me")).rowCount, 0);
++  });
++
++  await t.test('unknown tables are 404, also for hostile names', async () => {
++    for (const n of ['nope', "x' OR '1'='1", "x\\' OR 1=1 -- "]) {
++      assert.equal((await call('GET', `/db/table?name=${encodeURIComponent(n)}`)).status, 404, n);
++    }
++  });
++
++  await t.test('table names follow the case rules of the server', async () => {
++    const [[{ mode }]] = await admin.query('SELECT @@lower_case_table_names AS mode');
++    const res = await call('GET', '/db/table?name=ORDERS');
++    if (mode === 0) return assert.equal(res.status, 404);
++    assert.equal(res.body.name, 'orders');
++    assert.equal(res.body.references.length, 3);
++    assert.equal(res.body.referencedBy.length, 1);
++  });
++
++  await t.test('mariadb:// works; no change history; diagnostics are ok', async () => {
++    const mariadb = caller(url.href.replace(/^\w+:/, 'mariadb:'));
++    const { body } = await mariadb('GET', '/db/table?name=users');
++    assert.equal(body.auditSupported, false);
++    assert.equal(body.audit, false);
++    assert.deepEqual([body.changes, body.relatedChanges], [[], []]);
++    const { checks } = (await mariadb('GET', '/diagnostics')).body;
++    assert.equal(checks.find((c) => c.id === 'database').status, 'ok');
++  });
++
++  await t.test('a URL without a database says so', async () => {
++    const bare = new URL(url);
++    bare.pathname = '';
++    await assert.rejects(createMysqlDb(bare.href).getTable('users'), /no database name/);
++  });
++});
+diff --git a/tests/mysql.test.js b/tests/mysql.test.js
+index 600de8b..24db809 100644
+--- a/tests/mysql.test.js
++++ b/tests/mysql.test.js
+@@ -20,7 +20,6 @@ import * as mysqlCore from 'drizzle-orm/mysql-core';
+ import * as mysqlRelational from 'drizzle-orm/mysql-core/query-builders/query';
+ import { instrumentExpress, instrumentMysql2, instrumentDrizzle } from '../packages/node/src/index.js';
+ import { FROM_POOL, rowCountOf } from '../packages/node/src/mysql2.js';
+-import { createAgent } from '../packages/agent/src/index.js';
+ 
+ instrumentExpress(express);
+ instrumentMysql2(mysql);
+@@ -570,29 +569,6 @@ test('rowCount: rows, affected rows, and multi-statement results', () => {
+   assert.equal(rowCountOf([[{ id: 1 }], { affectedRows: 2 }, [{ id: 1 }, { id: 2 }]], [cols, undefined, cols]), 5);
+ });
+ 
+-test('agent: a MySQL database URL gives a clear table-view error, no pg connection', async () => {
+-  const agent = createAgent({ root: path.dirname(THIS_FILE), database: 'mysql://u:p@127.0.0.1:1/x' });
+-  const call = (url) =>
+-    new Promise((resolve) => {
+-      const res = {
+-        statusCode: 0,
+-        headers: {},
+-        setHeader(k, v) {
+-          this.headers[k] = v;
+-        },
+-        end(body) {
+-          resolve({ status: this.statusCode, body: JSON.parse(body) });
+-        },
+-      };
+-      agent({ method: 'GET', url, headers: { host: 'localhost' } }, res, () => resolve(null));
+-    });
+-
+-  const table = await call('/db/table?name=users');
+-  assert.equal(table.status, 501);
+-  assert.match(table.body.error, /Postgres-only/);
+-  assert.deepEqual(await call('/db/changes?request=abc'), { status: 200, body: { audit: false, changes: [] } });
+-});
+-
+ // Close every client first — server.close() waits for open sockets.
+ test.after(async () => {
+   await pool.end();

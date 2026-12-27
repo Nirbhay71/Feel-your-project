@@ -11,7 +11,7 @@ Backend half of Feel (setup guide: `@feel-dev/vite-plugin`, or `@feel-dev/next` 
   `getConnection()`, transactions, `connection.prepare()` statements — and **Drizzle** (`drizzle-orm/mysql2`). `PoolCluster` is
   best effort: its queries show up, but the line may be missing
 - a request id, which Postgres change tracking uses to link row changes back to the request
-  (MySQL connections aren't tagged — no extra SQL is sent, since the table view is Postgres only)
+  (MySQL connections aren't tagged — no extra SQL is sent, since change history is Postgres only)
 
 ## Use
 

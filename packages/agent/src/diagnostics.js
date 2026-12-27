@@ -43,13 +43,13 @@ export async function diagnose({ root, projectRoot, configured, mysql, probe }) 
     checks.push({ id: 'prisma', label: 'Prisma SQL capture', status: major < 7 && !adapter ? 'warning' : 'unknown', message: major < 7 && !adapter ? 'Prisma 6 and older using the Rust engine bypass pg. Use a supported Postgres driver adapter, or expect component/API tracing without runtime SQL.' : 'Check observed SQL to verify capture. Declaring an adapter package alone does not prove that the app uses it.' });
   }
   if (!configured) checks.push({ id: 'database', label: 'Table inspection', status: 'optional', message: 'No database configured. Component, API and instrumented SQL tracing work without a table-view connection. Pass the database option to enable table details.' });
-  else if (mysql) checks.push({ id: 'database', label: 'Table inspection', status: 'warning', message: 'MySQL query capture is supported; table structure inspection currently requires Postgres.' });
   else {
+    const server = mysql ? 'MySQL / MariaDB' : 'Postgres';
     try {
       await probe();
-      checks.push({ id: 'database', label: 'Table inspection', status: 'ok', message: 'Postgres connection succeeded. Table access still depends on this database user’s permissions.' });
+      checks.push({ id: 'database', label: 'Table inspection', status: 'ok', message: `${server} connection succeeded. Table access still depends on this database user’s permissions.${mysql ? ' Change history is Postgres-only for now.' : ''}` });
     } catch {
-      checks.push({ id: 'database', label: 'Table inspection', status: 'error', message: 'Could not connect to Postgres. Check the database option, credentials and whether your development database is running.' });
+      checks.push({ id: 'database', label: 'Table inspection', status: 'error', message: `Could not connect to ${server}. Check the database option, credentials and whether your development database is running.` });
     }
   }
   return { checks };

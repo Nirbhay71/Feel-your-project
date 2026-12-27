@@ -25,6 +25,40 @@ jobs:
       - name: Packages build into tarballs
         run: npm run pack
 
+  mysql:
+    name: Table view · ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: mysql:8
+            ping: mysqladmin ping -h 127.0.0.1 -pfeel
+          - image: mariadb:11
+            ping: healthcheck.sh --connect --innodb_initialized
+    services:
+      db:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: feel
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "${{ matrix.ping }}"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/mysql-table-view.test.js
+        env:
+          FEEL_MYSQL_URL: mysql://root:feel@127.0.0.1:3306/
+
   browser:
     name: Graph browser regression checks
     runs-on: ubuntu-latest
