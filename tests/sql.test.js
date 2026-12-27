@@ -136,3 +136,27 @@ test('huge or adversarial SQL finishes quickly', () => {
     assert.ok(ms < 200, `${ms.toFixed(0)} ms for ${sql.slice(0, 40).trim()}…`);
   }
 });
+
+// --- SQLite (better-sqlite3, libsql) ------------------------------------------------
+
+test('SQLite: @name, $name and :name placeholders', () => {
+  for (const id of ['@id', '$id', ':id', '?1']) {
+    assert.deepEqual(tables(`DELETE FROM users WHERE id = ${id}`), { users: 'write' }, id);
+    assert.deepEqual(tables(`INSERT INTO logs SELECT * FROM users WHERE id = ${id}`), { logs: 'write', users: 'read' }, id);
+  }
+});
+
+test('SQLite: INSERT OR … and UPDATE OR … write their table', () => {
+  assert.deepEqual(tables('INSERT OR IGNORE INTO users (name) VALUES (?)'), { users: 'write' });
+  assert.deepEqual(tables('INSERT OR REPLACE INTO users SELECT * FROM old_users'), { users: 'write', old_users: 'read' });
+  assert.deepEqual(tables('UPDATE OR IGNORE users SET name = @name WHERE id = @id'), { users: 'write' });
+});
+
+test('SQLite: Drizzle SQL with "quotes" and ? placeholders', () => {
+  assert.deepEqual(tables('select "id" from "users" where "users"."id" = ?'), { users: 'read' });
+  assert.deepEqual(tables('insert into "users" ("id", "name") values (null, ?) returning "id"'), { users: 'write' });
+});
+
+test('Postgres $tag$ quoting is not a named placeholder', () => {
+  assert.deepEqual(tables('SELECT $body$ x $body$ FROM docs JOIN users ON ***'), { docs: 'read', users: 'read' });
+});
