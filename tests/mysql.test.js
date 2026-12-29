@@ -20,7 +20,6 @@ import * as mysqlCore from 'drizzle-orm/mysql-core';
 import * as mysqlRelational from 'drizzle-orm/mysql-core/query-builders/query';
 import { instrumentExpress, instrumentMysql2, instrumentDrizzle } from '../packages/node/src/index.js';
 import { FROM_POOL, rowCountOf } from '../packages/node/src/mysql2.js';
-import { createAgent } from '../packages/agent/src/index.js';
 
 instrumentExpress(express);
 instrumentMysql2(mysql);
@@ -568,29 +567,6 @@ test('rowCount: rows, affected rows, and multi-statement results', () => {
   assert.equal(rowCountOf({ affectedRows: 4 }, undefined), 4);
   assert.equal(rowCountOf([[1], [2], [3]], cols), 3); // rowsAsArray
   assert.equal(rowCountOf([[{ id: 1 }], { affectedRows: 2 }, [{ id: 1 }, { id: 2 }]], [cols, undefined, cols]), 5);
-});
-
-test('agent: a MySQL database URL gives a clear table-view error, no pg connection', async () => {
-  const agent = createAgent({ root: path.dirname(THIS_FILE), database: 'mysql://u:p@127.0.0.1:1/x' });
-  const call = (url) =>
-    new Promise((resolve) => {
-      const res = {
-        statusCode: 0,
-        headers: {},
-        setHeader(k, v) {
-          this.headers[k] = v;
-        },
-        end(body) {
-          resolve({ status: this.statusCode, body: JSON.parse(body) });
-        },
-      };
-      agent({ method: 'GET', url, headers: { host: 'localhost' } }, res, () => resolve(null));
-    });
-
-  const table = await call('/db/table?name=users');
-  assert.equal(table.status, 501);
-  assert.match(table.body.error, /Postgres-only/);
-  assert.deepEqual(await call('/db/changes?request=abc'), { status: 200, body: { audit: false, changes: [] } });
 });
 
 // Close every client first — server.close() waits for open sockets.

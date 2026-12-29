@@ -26,7 +26,7 @@ import { withFeel } from '@feel-dev/next';
 
 export default withFeel(
   { /* your Next config — an object or a (phase) => config function */ },
-  { database: process.env.DATABASE_URL }, // optional, for the table view (Postgres)
+  { database: process.env.DATABASE_URL }, // optional, for the table view (Postgres, MySQL or MariaDB)
 );
 ```
 

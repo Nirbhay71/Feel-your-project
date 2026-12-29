@@ -12,8 +12,8 @@
 // open the pooled connection.
 //
 // Unlike pg.js, connections are NOT tagged with the request: that tag only
-// feeds the Postgres audit trigger (agent/db.js), and there is no MySQL table
-// view yet — so no extra SQL is ever sent.
+// feeds the Postgres audit trigger (agent/db.js), and there is no MySQL change
+// history yet — so no extra SQL is ever sent.
 
 import { AsyncResource } from 'node:async_hooks';
 import { als, callerSite, callerFile, bindToRequest } from './context.js';

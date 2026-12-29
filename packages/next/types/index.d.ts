@@ -6,7 +6,7 @@ type ConfigContext = { defaultConfig: NextConfig };
 type ConfigInput = NextConfig | ((phase: Phase, context: ConfigContext) => NextConfig | Promise<NextConfig>);
 
 export interface FeelOptions {
-  /** Connection string for the table view (Postgres). */
+  /** Connection string for the table view (Postgres, MySQL or MariaDB). */
   database?: string;
   /** Folder with frontend and backend, if not the nearest .git. */
   projectRoot?: string;
