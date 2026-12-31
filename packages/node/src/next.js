@@ -10,7 +10,7 @@
 //     export const GET = wrapRouteHandler(GET, { file, line, name: 'GET', path: '/api/items' })
 //
 // The wrapper runs the handler inside the request context (so pg / mysql2 /
-// Drizzle queries land in this request, see context.js) and adds the same
+// SQLite / Drizzle queries land in this request, see context.js) and adds the same
 // X-Feel-Route header as Express routes get.
 
 import { randomUUID } from 'node:crypto';

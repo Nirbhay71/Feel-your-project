@@ -10,8 +10,11 @@ Backend half of Feel (setup guide: `@feel-dev/vite-plugin`, or `@feel-dev/next` 
 - the same for **MySQL / MariaDB** through `mysql2` — callbacks or `mysql2/promise`, pools,
   `getConnection()`, transactions, `connection.prepare()` statements — and **Drizzle** (`drizzle-orm/mysql2`). `PoolCluster` is
   best effort: its queries show up, but the line may be missing
+- the same for **SQLite** through `better-sqlite3` (`.all()`, `.get()`, `.run()`, `.iterate()`, `db.exec()`,
+  transactions) and `@libsql/client` (`execute()`, `batch()`, `executeMultiple()`, transactions without their
+  BEGIN / COMMIT) — and **Drizzle** (`drizzle-orm/better-sqlite3`, `drizzle-orm/libsql`)
 - a request id, which Postgres change tracking uses to link row changes back to the request
-  (MySQL connections aren't tagged — no extra SQL is sent, since change history is Postgres only)
+  (MySQL and SQLite connections aren't tagged — no extra SQL is sent, since change history is Postgres only)
 
 ## Use
 
@@ -22,12 +25,12 @@ import '@feel-dev/node/register';        // ES modules
 require('@feel-dev/node/register');      // CommonJS (Node 20.19+)
 ```
 
-Express, `pg`, `mysql2` and Drizzle are patched only if they're installed. Does nothing when `NODE_ENV=production`.
+Express, `pg`, `mysql2`, `better-sqlite3`, `@libsql/client` and Drizzle are patched only if they're installed. Does nothing when `NODE_ENV=production`.
 
 ## ORMs
 
 Nothing to configure — ORMs that talk to Postgres through `pg`, or to MySQL through `mysql2`,
-are picked up automatically.
+or Drizzle on SQLite, are picked up automatically.
 
 - **Prisma** sends each query many awaits away from your code. Feel follows Node's async
   stack frames back to your `prisma.user.findMany()` line. Batch transactions

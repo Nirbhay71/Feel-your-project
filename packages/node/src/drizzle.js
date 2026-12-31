@@ -1,7 +1,7 @@
 // Drizzle: remember which line of your code built each query.
 //
-// The SQL itself is already caught by the pg or mysql2 patch — Drizzle
-// sends it through that driver. What's missing is the line. Drizzle
+// The SQL itself is already caught by the driver's patch (pg, mysql2 or
+// SQLite) — Drizzle sends it through that driver. What's missing is the line. Drizzle
 // queries are lazy:
 //
 //   const rows = await db.select().from(users).where(…);   // users.js:12

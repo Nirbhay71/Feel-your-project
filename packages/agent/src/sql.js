@@ -10,7 +10,9 @@
 // placeholders, INSERT IGNORE, ON DUPLICATE KEY UPDATE, LIMIT 10, 20 … — so
 // SQL that looks like MySQL is first rewritten into the Postgres shape the
 // parser knows (only to find tables — the result is never run), with a
-// MySQL-aware regex behind it.
+// MySQL-aware regex behind it. SQLite (better-sqlite3, libsql) takes the same
+// path: it shares the `backticks` and ? placeholders, and adds @name / $name
+// placeholders and INSERT OR IGNORE.
 
 import { parse, astVisitor } from 'pgsql-ast-parser';
 
@@ -87,10 +89,14 @@ function fromRegex(sql) {
 // operators too, and the MySQL rewrite would read them as comments or
 // placeholders. Checked with string literals blanked, so '?' in a value
 // doesn't count.
+const NAMED_PARAM = /(?<![\w$@])[@$][A-Za-z_]\w*(?![\w$])/; // not $tag$ quoting, not @@sysvar
+const NAMED_PARAM_AT = new RegExp(NAMED_PARAM.source, 'y'); // the same, at lastIndex
 const MYSQL_ONLY = new RegExp(
   [
     /`|\?/,
     /(?<!:):[A-Za-z_]/, // :name placeholders (not a ::cast)
+    NAMED_PARAM, // @name, $name (SQLite)
+    /\b(INSERT|UPDATE) OR (ROLLBACK|ABORT|FAIL|IGNORE|REPLACE)\b/, // SQLite
     /^ ?REPLACE\b/,
     /\bON DUPLICATE KEY\b/,
     /\b(INSERT|UPDATE|DELETE) (LOW_PRIORITY|DELAYED|HIGH_PRIORITY|QUICK|IGNORE)\b/,
@@ -146,9 +152,10 @@ function withReads(tables, names) {
 // rewrites:
 //   `users`                      → "users"
 //   'it''s ? `x`'                → ''            (literals never matter here)
-//   ? / :name                    → $1, $2, …     (?? — an identifier placeholder — is kept)
+//   ? / :name / @name / $name    → $1, $2, …     (?? — an identifier placeholder — is kept)
 //   -- …, # …, /* … */           → dropped
 //   REPLACE INTO                 → INSERT INTO
+//   INSERT OR IGNORE / UPDATE OR REPLACE → INSERT / UPDATE
 //   INSERT IGNORE / UPDATE LOW_PRIORITY / DELETE QUICK … → INSERT / UPDATE / DELETE
 //   … ON DUPLICATE KEY UPDATE …  → dropped (tables read in it are kept, see onDuplicateKeyReads)
 //   UPDATE / DELETE … ORDER BY … LIMIT n → dropped
@@ -185,6 +192,9 @@ function scanMysql(sql) {
     } else if (c === ':' && sql[i - 1] !== ':' && /[A-Za-z_]/.test(next ?? '')) {
       while (/\w/.test(sql[i + 1] ?? '')) i++;
       out += `$${++n}`;
+    } else if ((c === '@' || c === '$') && isNamedParam(sql, i)) {
+      while (/\w/.test(sql[i + 1] ?? '')) i++;
+      out += `$${++n}`;
     } else if ((c === '-' && next === '-' && /\s|^$/.test(sql[i + 2] ?? '')) || c === '#') {
       while (i < sql.length && sql[i] !== '\n') i++;
       out += '\n';
@@ -197,6 +207,11 @@ function scanMysql(sql) {
     }
   }
   return collapse(out);
+}
+
+function isNamedParam(sql, i) {
+  NAMED_PARAM_AT.lastIndex = i;
+  return NAMED_PARAM_AT.test(sql);
 }
 
 // Index of the quote that closes the one at `start` ('' / "" and \' / \"
@@ -223,6 +238,7 @@ function onDuplicateKeyReads(st) {
 function rewriteStatement(st) {
   st = st
     .replace(/^(\s*)REPLACE\b/i, '$1INSERT')
+    .replace(/\b(INSERT|UPDATE)\s+OR\s+(?:ROLLBACK|ABORT|FAIL|IGNORE|REPLACE)\b/gi, '$1')
     .replace(/\b(INSERT|UPDATE|DELETE)(?:\s+(?:LOW_PRIORITY|DELAYED|HIGH_PRIORITY|QUICK|IGNORE)\b)+/gi, '$1')
     .replace(/\bSELECT\s+STRAIGHT_JOIN\b/gi, 'SELECT')
     .replace(/\bSTRAIGHT_JOIN\b/gi, 'JOIN')

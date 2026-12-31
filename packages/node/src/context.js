@@ -1,4 +1,4 @@
-// Per-request context, shared by the Express, pg, mysql2 and ORM patches.
+// Per-request context, shared by the Express, pg, mysql2, SQLite and ORM patches.
 //
 // AsyncLocalStorage keeps a value alive across every `await` and callback
 // that starts inside als.run(). So a query made deep inside a handler
