@@ -25,6 +25,7 @@ import { resolveStack, viteFrameLocator } from './stack.js';
 import { resolveHandler } from './handler.js';
 import { tablesInSql } from './sql.js';
 import { createDb } from './db.js';
+import { createMysqlDb } from './mysql-db.js';
 import { possibleCalls } from './static.js';
 import { setViteAliases } from './resolve.js';
 import { diagnose } from './diagnostics.js';
@@ -45,8 +46,6 @@ const BUILD_DIRS = new Set(['.next', 'dist', 'build', '.vite', 'coverage', '.sve
 const LANGUAGES = { js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript' };
 
 const MYSQL_URL = /^(mysql2?|mariadb):\/\//i;
-const MYSQL_TABLE_VIEW =
-  'Table view is Postgres-only for now — feel({ database }) got a MySQL URL. MySQL queries and tables still show per request.';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -62,8 +61,8 @@ class HttpError extends Error {
 // getModule:   url → { file, map } from Vite's module graph (for /stack)
 // locateFrame: instead of getModule — (rawUrl, line, col, { origin }) →
 //              { file, line, column } | { lib } | null (see stack.js)
-// database:    optional Postgres connection string (for /db/*). A MySQL URL
-//              is accepted, but the table view is Postgres-only for now.
+// database:    optional Postgres or MySQL / MariaDB connection string (for
+//              /db/*). Change history is Postgres-only for now.
 // aliases:     Vite's resolved resolve.alias, so '@/…' imports can be followed
 // editorUrl:   (absPath, line) → URL that opens the file in the editor
 //
@@ -74,13 +73,10 @@ export function createAgentHandler({ root, projectRoot, getModule, locateFrame, 
   const rootDir = path.resolve(root);
   const projectDir = projectRoot ? path.resolve(projectRoot) : findProjectRoot(rootDir);
   setViteAliases(aliases, rootDir);
-  // MySQL queries and tables still show per request (they come from
-  // @feel-dev/node); only the table view below needs Postgres. Never hand a
-  // MySQL URL to pg — it would try to connect.
+  // Never hand a MySQL URL to pg — it would try to connect.
   const isMysql = typeof database === 'string' && MYSQL_URL.test(database);
-  const db = database && !isMysql ? createDb(database) : null;
+  const db = database ? (isMysql ? createMysqlDb : createDb)(database) : null;
   const requireDb = () => {
-    if (isMysql) throw new HttpError(501, MYSQL_TABLE_VIEW);
     if (!db) throw new HttpError(503, 'No database configured — pass feel({ database: url })');
     return db;
   };
@@ -168,9 +164,6 @@ export function createAgentHandler({ root, projectRoot, getModule, locateFrame, 
     async 'GET /db/changes'(q) {
       const request = q.get('request');
       if (!request) throw new HttpError(400, 'Missing ?request=');
-      // The panel asks after every write — answer "no tracked changes"
-      // quietly instead of an error each time.
-      if (isMysql) return { audit: false, changes: [] };
       return requireDb().changesForRequest(request);
     },
 

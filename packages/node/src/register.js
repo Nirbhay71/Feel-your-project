@@ -2,13 +2,14 @@
 //
 //   import '@feel-dev/node/register';
 //
-// It patches Express, pg, mysql2 and Drizzle (whichever are installed) before your
-// own files run. Does nothing in production.
+// It patches Express, pg, mysql2, better-sqlite3, @libsql/client and Drizzle
+// (whichever are installed) before your own files run. Does nothing in production.
 
 import { createRequire } from 'node:module';
-import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentDrizzle } from './index.js';
+import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentBetterSqlite3, instrumentLibsql, instrumentDrizzle } from './index.js';
 
 const DIALECTS = ['pg-core', 'mysql-core', 'sqlite-core'];
+const LIBSQL = ['sqlite3', 'http', 'ws'].map((name) => `@libsql/client/${name}`);
 
 if (process.env.NODE_ENV !== 'production') {
   // require() is synchronous, so the patches are in place before the next
@@ -22,6 +23,7 @@ if (process.env.NODE_ENV !== 'production') {
       return null; // not installed — skip
     }
   };
+  const tryImport = (name) => import(name).catch(() => null);
 
   const express = tryRequire('express');
   if (express) instrumentExpress(express);
@@ -35,6 +37,18 @@ if (process.env.NODE_ENV !== 'production') {
   const mysql2 = tryRequire('mysql2');
   if (mysql2) instrumentMysql2(mysql2);
 
+  // CommonJS only, too.
+  const betterSqlite3 = tryRequire('better-sqlite3');
+  if (betterSqlite3) instrumentBetterSqlite3(betterSqlite3);
+
+  // libsql ships a CommonJS and an ES module copy, like Drizzle below.
+  if (tryRequire('@libsql/client')) {
+    instrumentLibsql(LIBSQL.map(tryRequire));
+    Promise.all(LIBSQL.map(tryImport))
+      .then(instrumentLibsql)
+      .catch(() => {});
+  }
+
   // Drizzle ships two copies: CommonJS for require(), ES modules for import.
   // Patch both — whichever your server uses. The ES copy loads
   // asynchronously, which is fine: it's in place long before the first
@@ -45,7 +59,6 @@ if (process.env.NODE_ENV !== 'production') {
   });
   if (tryRequire('drizzle-orm')) {
     instrumentDrizzle(drizzle(tryRequire));
-    const tryImport = (name) => import(name).catch(() => null);
     const esm = drizzle(tryImport);
     Promise.all([...esm.dialects, ...esm.relational])
       .then((mods) => instrumentDrizzle({ dialects: mods.slice(0, DIALECTS.length), relational: mods.slice(DIALECTS.length) }))

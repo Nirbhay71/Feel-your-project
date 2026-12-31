@@ -1,7 +1,7 @@
 # Contributing to Feel
 
 Thanks for helping! The most valuable contributions right now are **support
-for more stacks** (Supabase, tRPC, SQLite, Server Actions, …) and **bug reports from
+for more stacks** (Supabase, tRPC, Server Actions, …) and **bug reports from
 real apps** — Feel gets better every time it meets code it didn't expect.
 
 ## Set up
@@ -28,8 +28,8 @@ packages/
                 the agent as a route handler, stack mapping through Next's sourcemaps
   client/       Browser: Alt + right-click, React fiber chain, fetch/XHR/axios capture, the panel (list + graph)
   agent/        Node, inside Vite or Next dev: source lookup, stack → original lines, call graph,
-                static "possible calls", import resolution, SQL parsing, Postgres inspection
-  node/         Backend: Express, Next route handler, pg, mysql2 and Drizzle instrumentation
+                static "possible calls", import resolution, SQL parsing, Postgres / MySQL inspection
+  node/         Backend: Express, Next route handler, pg, mysql2, SQLite and Drizzle instrumentation
                 (X-Feel-Route header, per-request context)
   init/         Interactive setup CLI: detection, syntax edits, preview and backups
 demo/           React + Express + Postgres app that exercises every supported pattern
@@ -47,6 +47,17 @@ Each file starts with a comment explaining its job — start there.
    comments that explain *why*.
 3. If it's user-visible, try it in the demo (or add the pattern to the demo).
 4. `npm test` must pass — CI runs it on Linux and Windows, Node 20 and 22.
+
+### MySQL / MariaDB table view
+
+`tests/mysql-table-view.test.js` checks the table view on a real server; without
+`FEEL_MYSQL_URL` that part is skipped. CI runs it on MySQL 8 and MariaDB. The
+test creates its own databases and drops them afterwards:
+
+```bash
+docker run -d --rm --name feel-mysql -e MYSQL_ROOT_PASSWORD=feel -p 3307:3306 mysql:8
+FEEL_MYSQL_URL=mysql://root:feel@127.0.0.1:3307/ node --test tests/mysql-table-view.test.js
+```
 
 ### Graph browser checks
 

@@ -143,7 +143,7 @@ route('/libsql-remote-transaction', async () => {
 });
 
 const THIS_FILE = fileURLToPath(import.meta.url);
-const SOURCE = fs.readFileSync(THIS_FILE, 'utf8').split('\n');
+const SOURCE = fs.readFileSync(THIS_FILE, 'utf8').split(/\r?\n/);
 const lineOf = (marker) => SOURCE.findIndex((l) => l.endsWith(`// ${marker}`)) + 1;
 
 const listening = app.listen(0);

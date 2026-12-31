@@ -2,6 +2,13 @@
 
 ## 0.2.1 — Unreleased
 
+- **SQLite at runtime**: `better-sqlite3`, `@libsql/client` and Drizzle on either show
+  SQL, tables, timing, rows and the line in your code for every query a request runs.
+- Tables are found in SQL with `@name` / `$name` placeholders and in
+  `INSERT OR …` / `UPDATE OR …` statements.
+- **MySQL / MariaDB table view**: `feel({ database: 'mysql://…' })` shows columns,
+  primary key and foreign keys in both directions. Setup checks probe the
+  connection. Change history stays Postgres-only.
 - Exclude Feel's own client frames when Vite serves workspace packages through
   `/@fs/` URLs, keeping runtime requests connected to their component graphs on Linux.
 - Added `@feel-dev/init`: stack/workspace detection, preview and confirmation,

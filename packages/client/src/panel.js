@@ -746,6 +746,10 @@ function renderTable(t) {
 
   // Changes
   view.append(el('h4', { textContent: 'RECENT CHANGES' }));
+  if (t.auditSupported === false) {
+    view.append(el('div', { className: 'muted', textContent: 'Change history is Postgres-only for now.' }));
+    return view;
+  }
   if (!t.audit) {
     view.append(
       el(
