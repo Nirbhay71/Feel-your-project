@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — 2027-01-01
+
+- **`@feel-dev/init`**: normalize `bin` path (`bin/feel-init.js`) and enforce LF
+  line endings on `bin/feel-init.js` via `.gitattributes` so `npx @feel-dev/init`
+  works on Linux and macOS.
+
 ## 0.3.0 — 2027-01-01
 
 A major release with a redesigned swimlane lineage UI, SQLite table view &
