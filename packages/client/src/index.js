@@ -139,7 +139,7 @@ window.addEventListener(
   'submit',
   (e) => {
     const el = e.submitter?.hasAttribute('formaction') ? e.submitter : e.target;
-    formSubmitted(parseSrc(el.getAttribute(ATTR)));
+    formSubmitted(parseSrc(el?.getAttribute?.(ATTR)));
   },
   true,
 );

@@ -257,6 +257,10 @@ test('the panel: an action is the same call as its static one, and two of them o
   assert.equal(context.sameCall(request(4), call(4)), true);
   assert.equal(context.sameCall(request(4), call(9)), false);
   assert.equal(context.sameCall(fetched, call(4)), false);
+  assert.equal(context.sameCall({ method: 'POST', url: '/', backend: { method: 'ACTION', path: 'x', handlers: [] } }, call(4)), false);
+  assert.equal(context.sameCall(request(4), { method: 'ACTION', url: 'x', route: null }), false);
+  assert.equal(context.sameCall({ method: 'POST', url: '/', backend: { method: 'ACTION', path: 'x', handlers: [] } }, { method: 'ACTION', url: 'x', route: null }), false);
+  assert.equal(context.callOf({ method: 'POST', url: '/', backend: { method: 'ACTION', path: 'x' } }), 'POST /');
   assert.notEqual(context.callOf(request(4)), context.callOf(request(9)));
   assert.equal(context.callOf(fetched), 'POST /');
 

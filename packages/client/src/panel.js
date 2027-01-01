@@ -555,7 +555,7 @@ async function renderFlow() {
 
 // What a request calls. Every Server Action of a page has the page's URL.
 function callOf(req) {
-  const action = req.backend?.method === 'ACTION' && req.backend.handlers[0];
+  const action = req.backend?.method === 'ACTION' && req.backend.handlers?.[0];
   return `${req.method} ${req.url}${action ? ` ${action.file}:${action.line}` : ''}`;
 }
 
@@ -565,8 +565,8 @@ function callOf(req) {
 // A Server Action is the same function: its URL is the page's.
 function sameCall(req, call) {
   if (req.backend?.method === 'ACTION' || call.method === 'ACTION') {
-    const ran = req.backend?.handlers[0];
-    return req.backend?.method === call.method && ran.file === call.route.file && ran.line === call.route.line;
+    const ran = req.backend?.handlers?.[0];
+    return req.backend?.method === call.method && Boolean(ran && call.route) && ran.file === call.route.file && ran.line === call.route.line;
   }
   if (req.method !== call.method) return false;
   const trim = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
