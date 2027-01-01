@@ -56,19 +56,8 @@ test('POST bodies above 1 MB are rejected with 413', async () => {
   assert.equal(res.statusCode, 413);
 });
 
-test('SQLite URLs are not handed to pg', async () => {
-  const sqliteAgent = createAgentHandler({ root: ROOT, projectRoot: ROOT, database: 'file:./dev.db' });
-  const tableRes = await sqliteAgent.handle({
-    method: 'GET',
-    pathname: '/db/table',
-    searchParams: new URLSearchParams({ name: 'users' }),
-    headers: { host: 'localhost:5173' },
-    readBody: async () => '',
-    origin: 'http://localhost:5173',
-  });
-  assert.equal(tableRes.status, 501);
-  assert.match(tableRes.body.error, /SQLite/);
-
+test('SQLite URLs use the SQLite adapter and report missing files cleanly', async () => {
+  const sqliteAgent = createAgentHandler({ root: ROOT, projectRoot: ROOT, database: 'file:./missing-dev.db' });
   const diagRes = await sqliteAgent.handle({
     method: 'GET',
     pathname: '/diagnostics',
@@ -78,7 +67,20 @@ test('SQLite URLs are not handed to pg', async () => {
     origin: 'http://localhost:5173',
   });
   assert.equal(diagRes.status, 200);
-  assert.equal(diagRes.body.checks.find((c) => c.id === 'database').status, 'warning');
+  const check = diagRes.body.checks.find((c) => c.id === 'database');
+  assert.equal(check.status, 'error');
+  assert.match(check.message, /SQLite/);
+
+  const auditRes = await sqliteAgent.handle({
+    method: 'POST',
+    pathname: '/db/audit',
+    searchParams: new URLSearchParams(),
+    headers: { host: 'localhost:5173', 'x-feel': '1' },
+    readBody: async () => '',
+    origin: 'http://localhost:5173',
+  });
+  assert.equal(auditRes.status, 501);
+  assert.match(auditRes.body.error, /Postgres-only/);
 });
 
 test('resolveHandler flattens nested middleware arrays', async () => {
