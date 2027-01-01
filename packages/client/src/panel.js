@@ -289,6 +289,13 @@ const popoutBtn = shadow.querySelector('.popout-tab');
 const sizeSlider = shadow.querySelector('.size-slider');
 const sizeValue = shadow.querySelector('.size-value');
 
+let flowMode = 'list';
+try {
+  flowMode = localStorage.getItem('feel:flowMode') === 'graph' ? 'graph' : 'list';
+} catch {
+  // storage blocked — default to list
+}
+
 let customWidth = null;
 try {
   const saved = Number(localStorage.getItem('feel:panelWidth'));
@@ -648,13 +655,6 @@ function renderFlowHeader() {
     el('h4', { textContent: 'DATA FLOW' }),
     el('div', { className: 'flow-controls' }, filter, el('div', { className: 'toggle' }, toggle('list', 'List'), toggle('graph', 'Graph'))),
   );
-}
-
-let flowMode = 'list';
-try {
-  flowMode = localStorage.getItem('feel:flowMode') === 'graph' ? 'graph' : 'list';
-} catch {
-  // storage blocked — default to list
 }
 
 // Graph mode: fetch table details (for related tables + recent changes),
