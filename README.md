@@ -7,7 +7,7 @@ down to the line of code, the API route, the backend handler, the SQL and the ta
 [![npm](https://img.shields.io/npm/v/@feel-dev/vite-plugin)](https://www.npmjs.com/package/@feel-dev/vite-plugin)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Works with **React on Vite or Next.js**, **Express**, **Postgres, MySQL or SQLite**, **Prisma**, **Drizzle** and **Supabase REST requests**.
+Works with **React on Vite or Next.js**, **Express**, **Postgres, MySQL, MariaDB or SQLite**, **Prisma**, **Drizzle** and **Supabase REST requests**.
 Dev only, two-minute setup, nothing added to production.
 
 ![Feel demo: Alt + right-click a page, then follow the data flow from the component to the API and backend handler](docs/demo.gif)
@@ -132,7 +132,7 @@ Full guide: [packages/next/README.md](packages/next/README.md).
 - **Prisma's Rust engine** (Prisma 6 and older without a driver adapter) — its queries don't go through `pg`
 - **MySQL change history** — the table view shows columns, keys and foreign keys, but recording changes is Postgres only
 - **Other MySQL paths**: `mariadb/callback` and Prisma on MySQL; mysql2's `PoolCluster` is best effort (a query's line may be missing)
-- **SQLite change history**, and other SQLite drivers (`node:sqlite`, `sqlite3`, `bun:sqlite`)
+- **SQLite change history**, and other SQLite drivers (`sqlite3`, `bun:sqlite`; `node:sqlite` is opt-in via `FEEL_NODE_SQLITE=1`)
 - **Next.js beyond Route Handlers and Server Actions**: data fetched inside Server Components, `middleware.ts` / `proxy.ts`, the edge runtime, `output: 'export'`, and Next before 15.3 (Server Components still get their DOM tags; a Server Component that renders a client one isn't in its chain)
 - Create React App, Vue, Svelte — Feel needs React on Vite or Next.js today
 - **Supabase static detection**: static `.from()` / `.rpc()` analysis without runtime requests
@@ -147,7 +147,7 @@ Want one of these? See [CONTRIBUTING.md](CONTRIBUTING.md) — PRs very welcome.
 | [`@feel-dev/vite-plugin`](packages/vite-plugin) | Vite | tags every JSX element with its file:line, tags components, injects the client |
 | [`@feel-dev/next`](packages/next) | Next.js | the same for Next (a loader for Turbopack and webpack), wraps route handlers and Server Actions, serves the agent from a route |
 | [`@feel-dev/client`](packages/client) | browser | Alt + right-click, React fiber chain, captures fetch/XHR/axios with stack traces, the panel |
-| [`@feel-dev/agent`](packages/agent) | Vite / Next dev server | maps stacks through sourcemaps, builds the call graph, static analysis, reads Postgres / MySQL |
+| [`@feel-dev/agent`](packages/agent) | Vite / Next dev server | maps stacks through sourcemaps, builds the call graph, static analysis, reads Postgres / MySQL / SQLite |
 | [`@feel-dev/node`](packages/node) | your backend | reports the Express route, Next route handler or Server Action, the handler and SQL of each request (raw `pg`/`mysql2`/`mysql`/`mariadb`/`better-sqlite3`/`@libsql/client`, Prisma, Drizzle) in a response header |
 
 ## Try the demo
