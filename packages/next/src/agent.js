@@ -29,6 +29,7 @@ const FEEL_NEXT_KEY = Symbol.for('@feel-dev/next.config');
 // options (all optional — withFeel passes them through process.env.__FEEL_NEXT):
 //   dev:              force development mode on/off (tests)
 //   root:             Next project root (default: process.cwd())
+//   turbopackRoot:    base for project-relative Turbopack source maps
 //   projectRoot:      folder with frontend and backend, if not the nearest .git
 //   database:         connection string for the table view
 //   basePath:         Next's basePath, if the app has one
@@ -90,6 +91,7 @@ async function loadHandler(settings) {
   const { createHandler } = await import('./handler.js');
   return createHandler({
     root: settings.root ?? process.cwd(),
+    turbopackRoot: settings.turbopackRoot,
     projectRoot: settings.projectRoot,
     database: settings.database ?? process.env.FEEL_DATABASE_URL,
     basePath: settings.basePath ?? '',

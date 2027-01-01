@@ -39,6 +39,7 @@ test('next dev: loader rules, externals, settings for the agent route', async ()
       transpilePackages: ['mysql2'],
       allowedDevOrigins: ['192.168.1.5'],
       basePath: '/docs',
+      turbopack: { root: '..' },
       env: { THEIRS: '1' },
     },
     { root, database: 'postgres://x', projectRoot: '..', allowedAddresses: ['192.168.1.20'] },
@@ -55,6 +56,7 @@ test('next dev: loader rules, externals, settings for the agent route', async ()
   assert.deepEqual(config.env, { THEIRS: '1', FEEL_BASE_PATH: '/docs' }, 'the browser script learns the basePath');
   assert.deepEqual(JSON.parse(process.env.__FEEL_NEXT), {
     root,
+    turbopackRoot: path.resolve(root, '..'),
     projectRoot: path.resolve(root, '..'),
     database: 'postgres://x',
     basePath: '/docs',

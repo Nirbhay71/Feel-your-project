@@ -6,6 +6,35 @@ import { configEdit, firstImport, instrumentationEdit } from './transform.js';
 
 const INIT_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
+export function compatVersionRange(version) {
+  const match = /^(\d+)\.(\d+)\.\d+$/.exec(version);
+  return match ? `^${match[1]}.${match[2]}.0` : `^${version}`;
+}
+const INSTALL_RANGE = compatVersionRange(INIT_VERSION);
+
+const MANAGER_ENTRY = {
+  npm: /^npm-cli\.js$/i,
+  pnpm: /^pnpm\.(?:[cm]?js)$/i,
+  yarn: /^yarn(?:[-.].+)?\.(?:[cm]?js)$/i,
+};
+export function resolveInstallInvocation(manager, args, { env = process.env, platform = process.platform, execPath = process.execPath, existsSync = fs.existsSync } = {}) {
+  const exec = env.npm_execpath;
+  const entryPattern = MANAGER_ENTRY[manager];
+  if (exec && entryPattern && entryPattern.test(exec.split(/[\\/]/).pop()) && existsSync(exec)) {
+    return { bin: execPath, args: [exec, ...args] };
+  }
+  if (manager === 'npm') {
+    const nodeDir = path.dirname(execPath);
+    const npmCli = [
+      path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+      path.join(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    ].find((file) => existsSync(file));
+    if (npmCli) return { bin: execPath, args: [npmCli, ...args] };
+  }
+  if (platform === 'win32' && manager !== 'bun') return null;
+  return { bin: manager, args };
+}
+
 function within(root, file) { return file === root || file.startsWith(root + path.sep); }
 export function safeFile(root, file) {
   const resolved = path.resolve(file);
@@ -64,7 +93,7 @@ export function planSetup({ root, app, backend = null }) {
     } catch (error) { plan.manual.push({ file, message: error.message, snippet: create }); }
   };
   const install = (project, name) => {
-    if (!project.deps[name]) plan.installs.push({ cwd: project.dir, packages: [`${name}@^${INIT_VERSION}`] });
+    if (!project.deps[name]) plan.installs.push({ cwd: project.dir, packages: [`${name}@${INSTALL_RANGE}`] });
   };
 
   if (app.framework === 'vite') {
@@ -104,7 +133,7 @@ export function planSetup({ root, app, backend = null }) {
   }
   if (plan.edits.some((e) => e.before !== null)) {
     const ignore = path.join(root, '.gitignore');
-    add(ignore, '*.feel-backup*\n', (code) => code.includes('*.feel-backup*') ? code : code.trimEnd() + '\n*.feel-backup*\n');
+    add(ignore, '*.feel-backup*\n', (code) => code.includes('*.feel-backup*') ? code : (code.trimEnd() ? code.trimEnd() + '\n' : '') + '*.feel-backup*\n');
   }
   return plan;
 }

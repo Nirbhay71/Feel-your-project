@@ -55,7 +55,7 @@ From your app or workspace root:
 npx @feel-dev/init
 ```
 
-The command detects React + Vite, Next.js 16+ App Router and an optional Express backend. It previews edits and npm installs, preserves existing config and saves backups. Use `--dry-run` to preview only, or `--app apps/web --backend apps/api` to select workspace packages. Other package managers can use `--no-install` and install the listed dependencies themselves. [Setup command details](packages/init/README.md).
+The command detects React + Vite, Next.js 16+ App Router and an optional Express backend. It previews edits and installs for `npm`, `pnpm`, `yarn`, or `bun`, preserves existing config and saves backups. Use `--dry-run` to preview only, `--app apps/web --backend apps/api` to select workspace packages, or `--no-install` to run installation yourself (on Windows, running `pnpm` or `yarn` through a different runner falls back to printing the manual command). [Setup command details](packages/init/README.md).
 
 After restarting the dev server, Alt + right-click a component and expand **Setup checks**. It reports agent availability, frontend compatibility, observed backend instrumentation and SQL, and an optional read-only Postgres connection check. No database connection is needed for component/API tracing.
 
@@ -151,6 +151,25 @@ Want one of these? See [CONTRIBUTING.md](CONTRIBUTING.md) — PRs very welcome.
 | [`@feel-dev/node`](packages/node) | your backend | reports the Express route, Next route handler or Server Action, the handler and SQL of each request (raw `pg`/`mysql2`/`mysql`/`mariadb`/`better-sqlite3`/`@libsql/client`, Prisma, Drizzle) in a response header |
 
 ## Try the demo
+
+### Next.js, Drizzle and PostgreSQL
+
+```bash
+npm install
+npm run db
+npm run demo:next
+```
+
+Open http://localhost:3000. **Alt + right-click** a product row to follow the
+component through the frontend fetch helper, Route Handler, Drizzle query and
+`products` table. Select **Count products**, then **Alt + right-click** that
+button to inspect the read-only Server Action and its SQL.
+
+The Next.js demo uses the same seeded PostgreSQL database on port 5433 as the
+Vite demo. Set `DATABASE_URL` in `demo-next/.env.local` to override the connection.
+Run `npm run demo:next -- --webpack` to try webpack.
+
+### React, Vite and Express
 
 ```bash
 npm install

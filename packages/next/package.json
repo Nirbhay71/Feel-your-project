@@ -34,6 +34,8 @@
     },
     "./agent": {
       "types": "./types/agent.d.ts",
+      "development": "./src/agent.js",
+      "production": "./src/disabled-agent.js",
       "default": "./src/agent.js"
     },
     "./register": {
