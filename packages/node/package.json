@@ -1,6 +1,6 @@
 {
   "name": "@feel-dev/node",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Backend side of Feel: tells the browser which Express route or Next.js route handler, and which SQL queries, answered each request — raw pg, mysql2, better-sqlite3 or libsql, Prisma or Drizzle (dev only).",
   "keywords": [
     "express",

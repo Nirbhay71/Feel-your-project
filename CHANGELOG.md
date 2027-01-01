@@ -1,18 +1,44 @@
 # Changelog
 
-## 0.2.1 — Unreleased
+## 0.3.0 — 2027-01-01
 
-- **SQLite table view & static analysis** (PR branch `feat/sqlite-table-view`,
-  `feat/sqlite-static-prepare`): read-only inspection for `file:` / `sqlite:`
-  URLs (via lazily loaded `better-sqlite3`) and static detection for
+A major release with a redesigned swimlane lineage UI, SQLite table view &
+static/runtime additions, N+1 warnings, Data Flow search, expanded Supabase
+support, and `@feel-dev/init`.
+
+### Added
+
+- **Redesigned UI**: airy light mode (default) with dotted canvas grid
+  (`Dots` / `Plain` toggle), pure black/white monochrome dark mode toggle (no
+  blue tint, persisted in `localStorage`, Shiki switches between `github-light`
+  and `min-dark`), vertical swimlane columns with headers, floating category
+  badges on rounded cards, orthogonal rounded step connectors, and capsule edge
+  pill labels (`read`, `write`, `fk`, `static`).
+- **Panel width slider**: resizable inspector (`420px` up to viewport width),
+  persisted in `localStorage` (`feel:panelWidth`), re-fitting graph zoom live.
+- **Working "New tab ↗" pop-out viewer**: opens a same-origin tab with live
+  `/__feel/*` navigation, split height slider, Light/Dark monochrome toggle,
+  List/Graph canvas, filter, zoom, code (via opener's Shiki bridge), and table
+  schema/defaults/indexes.
+- **SQLite table view & static analysis**: read-only inspection for `file:` /
+  `sqlite:` URLs (via lazily loaded `better-sqlite3`), static detection for
   `db.prepare('SQL')`, `db.exec('SQL')`, and module-level prepared statements.
-- **Table view defaults & indexes** (PR branch `feat/table-defaults-indexes`):
-  displays column `default` values and an `INDEXES` section (`PK` / `UNIQUE`
-  badges) for Postgres and MySQL / MariaDB.
-- **Supabase RPC, local CLI & custom hosts** (PR branch
-  `feat/supabase-rpc-and-local`): parses `/rest/v1/rpc/<fn>` calls, recognizes
-  local Supabase (`:54321`), and accepts custom hosts via
+- **Opt-in `node:sqlite` instrumentation**: `instrumentNodeSqlite` for Node
+  22.5+ built-in `DatabaseSync` / `StatementSync` (opt-in via
+  `FEEL_NODE_SQLITE=1` in `@feel-dev/node/register`).
+- **Table view defaults & indexes**: displays column `default` values and an
+  `INDEXES` section (`PK` / `UNIQUE` badges) for Postgres and MySQL / MariaDB.
+- **N+1 / duplicate SQL warnings**: flags SQL patterns repeated `>= 3` times in
+  a single request with an `N+1 ×N` badge in List view and warning styling in
+  Graph view.
+- **Data Flow search filter**: live filter across methods, URLs, handlers, SQL,
+  tables, frontend frames, and Supabase calls in both List and Graph views.
+- **Supabase RPC, local CLI & custom hosts**: parses `/rest/v1/rpc/<fn>` calls,
+  recognizes local Supabase (`:54321`), and accepts custom hosts via
   `globalThis.__FEEL_SUPABASE_HOSTS__`.
+- **`@feel-dev/init` package managers & options**: supports `pnpm`, `yarn`,
+  `bun`, and `npm` dev-dependency installs plus `--app=path` / `--backend=path`
+  syntax, reading its own version dynamically.
 - **SQLite at runtime**: `better-sqlite3`, `@libsql/client` and Drizzle on either show
   SQL, tables, timing, rows and the line in your code for every query a request runs.
 - Tables are found in SQL with `@name` / `$name` placeholders and in
