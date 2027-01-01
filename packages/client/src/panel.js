@@ -20,6 +20,7 @@ import { getRequests, onRequestsChange, findRequest, agentUrl } from './network.
 import { buildGraph, renderGraph, GRAPH_CSS } from './graph.js';
 import { agentJson } from './agent-request.js';
 import { runtimeChecks } from './diagnostics.js';
+import { matchesRequest, matchesPossible } from './filter.js';
 
 const host = document.createElement('feel-panel');
 const shadow = host.attachShadow({ mode: 'open' });
@@ -54,7 +55,13 @@ shadow.innerHTML = `
     .panel.wide { width: min(1100px, 100vw); }
     .flow { max-height: 45%; overflow: auto; padding: 8px 16px 10px; border-bottom: 1px solid #3a4048; }
     .panel.wide .flow { max-height: 58%; }
-    .flow-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .flow-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .flow-controls { display: flex; align-items: center; gap: 6px; }
+    .flow-filter {
+      width: 170px; padding: 2px 8px; font: 12px system-ui, sans-serif;
+      color: #e1e4e8; background: #2f363d; border: 1px solid #3a4048; border-radius: 6px;
+    }
+    .flow-filter:focus { outline: none; border-color: #79b8ff; }
     .flow h4 { margin: 0; font-size: 11px; letter-spacing: 0.06em; color: #959da5; font-weight: 600; }
     .toggle { display: flex; gap: 2px; background: #2f363d; border-radius: 6px; padding: 2px; }
     .toggle button { padding: 2px 10px; font-size: 12px; background: transparent; color: #959da5; }
@@ -197,7 +204,7 @@ const reachCache = new Map(); // "file#component" → { at, value: { functions: 
 // Show the panel for a component chain, starting at the clicked component.
 // onFocus(entry) moves the red outline on the page.
 export function showPanel(chain, onFocus) {
-  current = { chain, onFocus, index: 0, shown: null, graphActive: null, graphZoom: 'fit' };
+  current = { chain, onFocus, index: 0, shown: null, graphActive: null, graphZoom: 'fit', flowFilter: '' };
   panel.classList.add('open');
   selectEntry(chain.length - 1);
 }
@@ -285,22 +292,27 @@ async function renderFlow() {
 
   // Static calls that haven't been seen at runtime yet.
   const seen = [...groups.values()].map((g) => g.req);
-  const unseen = possible.filter((c) => !seen.some((req) => sameCall(req, c)));
+  const query = current.flowFilter ?? '';
+  const filteredGroups = [...groups.values()].filter(({ req }) => matchesRequest(req, query));
+  const unseen = possible.filter((c) => !seen.some((req) => sameCall(req, c)) && matchesPossible(c, query));
 
   const graphMode = flowMode === 'graph';
   panel.classList.toggle('wide', graphMode);
   const content = [];
 
   current.applyZoom = null;
-  if (!groups.size && !unseen.length) {
-    content.push(el('div', { className: 'empty', textContent: 'No API calls detected yet. Try interacting with this component or selecting a parent component. Calls through context or dynamically supplied functions may not be detected.' }));
+  if (!filteredGroups.length && !unseen.length) {
+    const emptyMsg = query.trim()
+      ? `No calls match "${query.trim()}".`
+      : 'No API calls detected yet. Try interacting with this component or selecting a parent component. Calls through context or dynamically supplied functions may not be detected.';
+    content.push(el('div', { className: 'empty', textContent: emptyMsg }));
     if (graphMode) content.push(renderGraphView(entry, [], [], token));
   } else if (graphMode) {
-    content.push(renderGraphView(entry, [...groups.values()], unseen, token));
+    content.push(renderGraphView(entry, filteredGroups, unseen, token));
     if (renderFlow.token !== token || !current) return;
   } else {
-    if (!groups.size) content.push(el('div', { className: 'empty', textContent: 'No API calls seen yet.' }));
-    for (const { req, count } of groups.values()) content.push(renderRequest(req, count));
+    if (!filteredGroups.length) content.push(el('div', { className: 'empty', textContent: query.trim() ? `No seen calls match "${query.trim()}".` : 'No API calls seen yet.' }));
+    for (const { req, count } of filteredGroups) content.push(renderRequest(req, count));
     if (unseen.length) {
       content.push(
         el(
@@ -314,7 +326,14 @@ async function renderFlow() {
     }
   }
 
+  const hadFilterFocus = shadow.activeElement?.classList?.contains('flow-filter');
+  const caret = hadFilterFocus ? shadow.activeElement.selectionStart : null;
   flowBox.replaceChildren(renderFlowHeader(), ...content);
+  if (hadFilterFocus) {
+    const input = flowBox.querySelector('.flow-filter');
+    input?.focus();
+    if (input && caret != null) input.setSelectionRange(caret, caret);
+  }
   current.applyZoom?.();
 }
 
@@ -385,8 +404,20 @@ function fetchPossible({ file, component }) {
   return promise;
 }
 
-// "DATA FLOW   [List] [Graph]"
+// "DATA FLOW   [filter…] [List] [Graph]"
 function renderFlowHeader() {
+  const filter = el('input', {
+    className: 'flow-filter',
+    type: 'search',
+    value: current?.flowFilter ?? '',
+    placeholder: 'Filter route, SQL, table…',
+    oninput: (e) => {
+      if (!current) return;
+      current.flowFilter = e.target.value;
+      renderFlow();
+    },
+  });
+  filter.setAttribute('aria-label', 'Filter data flow');
   const toggle = (mode, label) =>
     el('button', {
       textContent: label,
@@ -401,7 +432,12 @@ function renderFlowHeader() {
         renderFlow();
       },
     });
-  return el('div', { className: 'flow-head' }, el('h4', { textContent: 'DATA FLOW' }), el('div', { className: 'toggle' }, toggle('list', 'List'), toggle('graph', 'Graph')));
+  return el(
+    'div',
+    { className: 'flow-head' },
+    el('h4', { textContent: 'DATA FLOW' }),
+    el('div', { className: 'flow-controls' }, filter, el('div', { className: 'toggle' }, toggle('list', 'List'), toggle('graph', 'Graph'))),
+  );
 }
 
 let flowMode = 'list';
