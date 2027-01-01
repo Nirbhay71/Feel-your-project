@@ -53,12 +53,11 @@ export async function diagnose({ root, projectRoot, configured, mysql, sqlite, p
     checks.push({ id: 'prisma', label: 'Prisma SQL capture', status: major < 7 && !adapter ? 'warning' : 'unknown', message: major < 7 && !adapter ? 'Prisma 6 and older using the Rust engine bypass pg. Use a supported Postgres driver adapter, or expect component/API tracing without runtime SQL.' : 'Check observed SQL to verify capture. Declaring an adapter package alone does not prove that the app uses it.' });
   }
   if (!configured) checks.push({ id: 'database', label: 'Table inspection', status: 'optional', message: 'No database configured. Component, API and instrumented SQL tracing work without a table-view connection. Pass the database option to enable table details.' });
-  else if (sqlite) checks.push({ id: 'database', label: 'Table inspection', status: 'warning', message: 'SQLite table view is not supported yet. Runtime SQL tracing works without passing a SQLite database option.' });
   else {
-    const server = mysql ? 'MySQL / MariaDB' : 'Postgres';
+    const server = sqlite ? 'SQLite' : mysql ? 'MySQL / MariaDB' : 'Postgres';
     try {
       await probe();
-      checks.push({ id: 'database', label: 'Table inspection', status: 'ok', message: `${server} connection succeeded. Table access still depends on this database user’s permissions.${mysql ? ' Change history is Postgres-only for now.' : ''}` });
+      checks.push({ id: 'database', label: 'Table inspection', status: 'ok', message: `${server} connection succeeded. ${sqlite || mysql ? 'Change history is Postgres-only for now.' : 'Table access still depends on this database user’s permissions.'}` });
     } catch {
       checks.push({ id: 'database', label: 'Table inspection', status: 'error', message: `Could not connect to ${server}. Check the database option, credentials and whether your development database is running.` });
     }
