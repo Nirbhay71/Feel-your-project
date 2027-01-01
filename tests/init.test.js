@@ -131,15 +131,27 @@ test('CLI applies setup without installing and repeat runs preserve files', (t) 
   assert.ok(!fs.existsSync(path.join(f.root, 'package-lock.json')));
 });
 
-test('CLI refuses npm in a pnpm project before writing', (t) => {
+test('CLI previews pnpm install command in a pnpm project without writing', (t) => {
   const f = fixture(t);
   f.write('pnpm-lock.yaml', 'lockfileVersion: 9');
   const before = fs.readFileSync(path.join(f.root, 'vite.config.js'), 'utf8');
-  const result = spawnSync(process.execPath, [cli, '--yes'], { cwd: f.root, encoding: 'utf8' });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /--no-install/);
+  const result = spawnSync(process.execPath, [cli, '--dry-run'], { cwd: f.root, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /pnpm add -D @feel-dev\/vite-plugin/);
   assert.equal(fs.readFileSync(path.join(f.root, 'vite.config.js'), 'utf8'), before);
   assert.ok(!fs.existsSync(path.join(f.root, '.gitignore')));
+});
+
+test('installCommand and parseArgs support pnpm/yarn/bun and --flag=value syntax', async () => {
+  const { installCommand, parseArgs } = await import('../packages/init/src/setup.js');
+  assert.deepEqual(installCommand('npm', ['pkg']), { bin: 'npm', args: ['install', '--save-dev', 'pkg'] });
+  assert.deepEqual(installCommand('pnpm', ['pkg']), { bin: 'pnpm', args: ['add', '-D', 'pkg'] });
+  assert.deepEqual(installCommand('yarn', ['pkg']), { bin: 'yarn', args: ['add', '-D', 'pkg'] });
+  assert.deepEqual(installCommand('bun', ['pkg']), { bin: 'bun', args: ['add', '-d', 'pkg'] });
+  const parsed = parseArgs(['--app=apps/web', '--backend=apps/api', '--dry-run']);
+  assert.deepEqual(parsed.options, { app: 'apps/web', backend: 'apps/api' });
+  assert.ok(parsed.flags.has('--dry-run'));
+  assert.throws(() => parseArgs(['--backend=apps/api', '--no-backend']), /not both/);
 });
 
 test('setup refuses paths and symlinks outside the chosen project', (t) => {

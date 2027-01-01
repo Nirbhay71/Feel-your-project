@@ -46,7 +46,7 @@ export function createDb(connectionString) {
     // Quoted, so mixed-case names (Prisma's "Employee") aren't folded to lowercase.
     const regclass = `${quoteIdent(SCHEMA)}.${quoteIdent(name)}`;
 
-    const [columns, primaryKey, foreignKeys, count] = await Promise.all([
+    const [columns, primaryKey, foreignKeys, indexes, count] = await Promise.all([
       pool.query(
         `SELECT column_name AS name, data_type AS type, is_nullable = 'YES' AS nullable, column_default AS default
          FROM information_schema.columns
@@ -75,6 +75,18 @@ export function createDb(connectionString) {
          WHERE c.contype = 'f' AND (c.conrelid = $1::regclass OR c.confrelid = $1::regclass)`,
         [regclass],
       ),
+      pool.query(
+        `SELECT ic.relname AS name, i.indisunique AS is_unique, i.indisprimary AS is_primary,
+                array_agg(a.attname ORDER BY k.ord) AS columns
+         FROM pg_index i
+         JOIN pg_class ic ON ic.oid = i.indexrelid
+         CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+         WHERE i.indrelid = $1::regclass AND k.attnum > 0
+         GROUP BY ic.relname, i.indisunique, i.indisprimary
+         ORDER BY i.indisprimary DESC, i.indisunique DESC, ic.relname`,
+        [regclass],
+      ),
       pool.query(`SELECT count(*)::int AS n FROM ${quoteIdent(SCHEMA)}.${quoteIdent(name)}`),
     ]);
 
@@ -99,6 +111,7 @@ export function createDb(connectionString) {
       primaryKey: primaryKey.rows.map((r) => r.name),
       references, // [{ from_column, to_table, to_column }]
       referencedBy, // [{ from_table, from_column, to_column }]
+      indexes: indexes.rows.map((idx) => ({ name: idx.name, unique: idx.is_unique, primary: idx.is_primary, columns: idx.columns })),
       audit,
       changes,
       relatedChanges,

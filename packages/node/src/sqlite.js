@@ -215,3 +215,50 @@ function rowCountOf(result) {
   if (!result) return null; // executeMultiple() has no result
   return result.columns.length ? result.rows.length : result.rowsAffected;
 }
+
+// --- node:sqlite (DatabaseSync / StatementSync, Node 22.5+) ------------------
+
+export function instrumentNodeSqlite(mod) {
+  const DatabaseSync = mod?.DatabaseSync;
+  const StatementSync = mod?.StatementSync;
+  const dbProto = DatabaseSync?.prototype;
+  const stmtProto = StatementSync?.prototype;
+  if (typeof dbProto?.prepare !== 'function' || dbProto.__feelPatched) return;
+  dbProto.__feelPatched = true;
+
+  const { prepare, exec } = dbProto;
+  dbProto.prepare = function (sql) {
+    const start = performance.now();
+    try {
+      return prepare.apply(this, arguments);
+    } catch (err) {
+      const entry = record(sql);
+      if (entry) Object.assign(entry, { duration: performance.now() - start, error: messageOf(err) });
+      throw err;
+    }
+  };
+  if (typeof exec === 'function') {
+    dbProto.exec = function (sql) {
+      return timed(record(sql), () => exec.apply(this, arguments));
+    };
+  }
+
+  if (stmtProto && !Object.hasOwn(stmtProto, '__feelPatched')) {
+    stmtProto.__feelPatched = true;
+    for (const [name, countRows] of Object.entries(ROW_COUNT)) {
+      const original = stmtProto[name];
+      if (typeof original !== 'function') continue;
+      stmtProto[name] = function () {
+        return timed(record(this.sourceSQL), () => original.apply(this, arguments), countRows);
+      };
+    }
+    const { iterate } = stmtProto;
+    if (typeof iterate === 'function') {
+      stmtProto.iterate = function () {
+        const entry = record(this.sourceSQL);
+        const rows = timed(entry, () => iterate.apply(this, arguments));
+        return entry ? countIterated(rows, entry) : rows;
+      };
+    }
+  }
+}

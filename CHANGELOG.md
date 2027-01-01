@@ -2,6 +2,17 @@
 
 ## 0.2.1 — Unreleased
 
+- **SQLite table view & static analysis** (PR branch `feat/sqlite-table-view`,
+  `feat/sqlite-static-prepare`): read-only inspection for `file:` / `sqlite:`
+  URLs (via lazily loaded `better-sqlite3`) and static detection for
+  `db.prepare('SQL')`, `db.exec('SQL')`, and module-level prepared statements.
+- **Table view defaults & indexes** (PR branch `feat/table-defaults-indexes`):
+  displays column `default` values and an `INDEXES` section (`PK` / `UNIQUE`
+  badges) for Postgres and MySQL / MariaDB.
+- **Supabase RPC, local CLI & custom hosts** (PR branch
+  `feat/supabase-rpc-and-local`): parses `/rest/v1/rpc/<fn>` calls, recognizes
+  local Supabase (`:54321`), and accepts custom hosts via
+  `globalThis.__FEEL_SUPABASE_HOSTS__`.
 - **SQLite at runtime**: `better-sqlite3`, `@libsql/client` and Drizzle on either show
   SQL, tables, timing, rows and the line in your code for every query a request runs.
 - Tables are found in SQL with `@name` / `$name` placeholders and in

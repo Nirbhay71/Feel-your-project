@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { parseSupabaseRequest } from '../packages/client/src/supabase.js';
+import { normalizeSql, duplicateQueryCounts } from '../packages/client/src/sql-insights.js';
 
 const networkSource = fs.readFileSync(new URL('../packages/client/src/network.js', import.meta.url), 'utf8')
   .replace("import { parseSupabaseRequest } from './supabase.js';", '')
@@ -43,7 +44,7 @@ function descendants(node) {
 
 test('Supabase list shows its table link without backend installation advice', () => {
   let opened;
-  const context = vm.createContext({ el, showTable: (name) => { opened = name; } });
+  const context = vm.createContext({ el, showTable: (name) => { opened = name; }, normalizeSql, duplicateQueryCounts });
   vm.runInContext(requestRenderer, context);
   const request = { method: 'GET', url: 'https://project.supabase.co/rest/v1/users', status: 200, duration: 1, frames: [], backend: null };
   context.req = { ...request, supabase: parseSupabaseRequest(request.url, request.method) };

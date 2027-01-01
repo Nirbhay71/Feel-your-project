@@ -26,6 +26,7 @@ import { resolveHandler } from './handler.js';
 import { tablesInSql } from './sql.js';
 import { createDb } from './db.js';
 import { createMysqlDb } from './mysql-db.js';
+import { createSqliteDb } from './sqlite-db.js';
 import { possibleCalls } from './static.js';
 import { setViteAliases } from './resolve.js';
 import { diagnose } from './diagnostics.js';
@@ -91,9 +92,8 @@ export function createAgentHandler({ root, projectRoot, getModule, locateFrame, 
   // Never hand a MySQL or SQLite URL to pg — it would try to connect.
   const isMysql = typeof database === 'string' && MYSQL_URL.test(database);
   const isSqlite = typeof database === 'string' && SQLITE_URL.test(database);
-  const db = database && !isSqlite ? (isMysql ? createMysqlDb : createDb)(database) : null;
+  const db = database ? (isSqlite ? createSqliteDb(database, { baseDir: projectDir }) : (isMysql ? createMysqlDb : createDb)(database)) : null;
   const requireDb = () => {
-    if (isSqlite) throw new HttpError(501, 'SQLite table view is not supported yet — runtime SQL queries still work without feel({ database })');
     if (!db) throw new HttpError(503, 'No database configured — pass feel({ database: url })');
     return db;
   };

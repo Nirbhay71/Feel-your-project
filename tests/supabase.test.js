@@ -52,3 +52,25 @@ test('malformed table encoding is ignored without throwing', () => {
   }
   assert.equal(parseSupabaseRequest('https://project.supabase.co/rest/v1/order%20items', 'GET')?.table, 'order items');
 });
+
+test('supports local Supabase CLI and custom self-hosted endpoints', () => {
+  assert.deepEqual(
+    parseSupabaseRequest('http://127.0.0.1:54321/rest/v1/tasks?select=id&done=eq.false', 'GET'),
+    { table: 'tasks', columns: ['id'], filters: [{ name: 'done', value: 'eq.false' }], operation: 'select' },
+  );
+  assert.equal(parseSupabaseRequest('https://api.myapp.example/rest/v1/tasks', 'GET'), null);
+  assert.equal(
+    parseSupabaseRequest('https://api.myapp.example/rest/v1/tasks', 'GET', { hosts: ['api.myapp.example'] })?.table,
+    'tasks',
+  );
+});
+
+test('parses PostgREST RPC requests', () => {
+  assert.deepEqual(
+    parseSupabaseRequest('https://project.supabase.co/rest/v1/rpc/get_totals?org_id=eq.1', 'POST'),
+    { rpc: 'get_totals', columns: [], filters: [{ name: 'org_id', value: 'eq.1' }], operation: 'rpc' },
+  );
+  assert.equal(parseSupabaseRequest('https://project.supabase.co/rest/v1/rpc/get_totals', 'GET')?.rpc, 'get_totals');
+  assert.equal(parseSupabaseRequest('https://project.supabase.co/rest/v1/rpc/get_totals', 'DELETE'), null);
+  assert.equal(parseSupabaseRequest('https://project.supabase.co/rest/v1/rpc/%ZZ', 'POST'), null);
+});

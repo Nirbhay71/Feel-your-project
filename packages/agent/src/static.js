@@ -597,24 +597,30 @@ async function describeRoute(route, rootDir) {
   };
 }
 
-// Every db.query('SQL') / pool.query(`SQL`) / pool.execute('SQL') reachable
-// from the handler, and every Prisma / Drizzle call (see orm.js).
+// Every db.query('SQL') / pool.query(`SQL`) / pool.execute('SQL') /
+// db.prepare('SQL') / db.exec('SQL') reachable from the handler, plus
+// statements prepared at module level (const s = db.prepare('…'); s.all()),
+// and every Prisma / Drizzle call (see orm.js).
 async function queriesIn(file, fn, rootDir) {
   const out = [];
   const seen = new Set();
   for (const node of await collectFunctions(file, fn)) {
     const candidates = []; // possible ORM calls — resolving their tables reads other files
+    const preparedCalls = []; // stmt.all() / .get() / .run() / .iterate()
     node.fn.traverse({
       CallExpression(p) {
         const c = p.node.callee;
         if (c.type !== 'MemberExpression') return;
         const method = c.property.name;
-        if (!RAW_SQL.has(method)) return void candidates.push(p);
+        if (!RAW_SQL.has(method)) {
+          if (SQLITE_STMT_METHODS.has(method)) preparedCalls.push(p);
+          return void candidates.push(p);
+        }
         const sql = sqlArg(p.get('arguments')[0]);
-        // .execute() is also Drizzle's db.execute(sql`…`) and many a
-        // non-database method (bus.execute('CreateUser')) — only SQL-looking
-        // text counts, the rest goes to the ORM check like any other call.
-        if (method === 'execute' && !LOOKS_SQL.test(sql ?? '')) return void candidates.push(p);
+        // .execute() / .prepare() / .exec() are also used by non-SQL APIs
+        // (Drizzle's db.execute(sql`…`), bus.execute('CreateUser'), regex.exec)
+        // — only SQL-looking text counts; the rest goes to the ORM check.
+        if (SQL_GUARDED.has(method) && !LOOKS_SQL.test(sql ?? '')) return void candidates.push(p);
         if (!sql) return;
         const key = `${node.file}:${p.node.loc.start.line}`;
         if (seen.has(key)) return;
@@ -622,6 +628,14 @@ async function queriesIn(file, fn, rootDir) {
         out.push({ sql, file: node.file, line: p.node.loc.start.line, tables: tablesInSql(sql) });
       },
     });
+    for (const p of preparedCalls) {
+      const found = preparedStatementSql(p);
+      if (!found) continue;
+      const key = `${node.file}:${found.line}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ sql: found.sql, file: node.file, line: found.line, tables: tablesInSql(found.sql) });
+    }
     if (!candidates.length) continue;
     const { code } = await loadFile(node.file);
     // One entry per chain: db.select().from(users).leftJoin(orders, …) → users + orders.
@@ -647,11 +661,28 @@ async function queriesIn(file, fn, rootDir) {
   return out;
 }
 
-// Raw SQL methods: pg's .query(), mysql2's .query() and .execute().
-const RAW_SQL = new Set(['query', 'execute']);
+// Raw SQL methods: pg's .query(), mysql2's .query()/.execute(), SQLite's .prepare()/.exec().
+const RAW_SQL = new Set(['query', 'execute', 'prepare', 'exec']);
+const SQL_GUARDED = new Set(['execute', 'prepare', 'exec']);
+const SQLITE_STMT_METHODS = new Set(['all', 'get', 'run', 'iterate']);
 // Starts with a SQL keyword and then whitespace — so 'delete-user' doesn't
 // count — optionally inside a parenthesis: (SELECT …) UNION (SELECT …).
 const LOOKS_SQL = /^\s*\(?\s*(select|insert|update|delete|replace|with|call)\s/i;
+
+// const findUser = db.prepare('SELECT …');  …  findUser.get(id) → { sql, line }
+function preparedStatementSql(p) {
+  const obj = p.get('callee.object');
+  if (!obj?.isIdentifier()) return null;
+  const binding = obj.scope.getBinding(obj.node.name);
+  if (!binding?.path.isVariableDeclarator()) return null;
+  const init = binding.path.get('init');
+  if (!init?.isCallExpression()) return null;
+  const callee = init.node.callee;
+  if (callee.type !== 'MemberExpression' || callee.computed || callee.property.name !== 'prepare') return null;
+  const sql = sqlArg(init.get('arguments')[0]);
+  if (!sql || !LOOKS_SQL.test(sql)) return null;
+  return { sql, line: init.node.loc.start.line };
+}
 
 // The SQL text passed to query() / execute(), when it's written right there:
 //   'SELECT …'   `SELECT …`   { sql: 'SELECT …', values }   (mysql2 options)

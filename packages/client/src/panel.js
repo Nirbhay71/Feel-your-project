@@ -21,6 +21,7 @@ import { buildGraph, renderGraph, GRAPH_CSS } from './graph.js';
 import { agentJson } from './agent-request.js';
 import { runtimeChecks } from './diagnostics.js';
 import { matchesRequest, matchesPossible } from './filter.js';
+import { normalizeSql, duplicateQueryCounts } from './sql-insights.js';
 
 const host = document.createElement('feel-panel');
 const shadow = host.attachShadow({ mode: 'open' });
@@ -93,6 +94,10 @@ shadow.innerHTML = `
       font: 12px ui-monospace, monospace; color: #959da5;
     }
     .bad { color: #f97583; }
+    .nplus1 {
+      font-size: 10.5px; font-weight: 600; color: #ffab70;
+      border: 1px solid #ffab70; border-radius: 4px; padding: 0 5px;
+    }
     button.db { padding: 1px 7px; font: 12px ui-monospace, monospace; background: #2f363d; }
     button.db.read { color: #79b8ff; }
     button.db.write { color: #f97583; }
@@ -451,7 +456,7 @@ try {
 // build the graph and render it. Clicking a node opens its code or table.
 function renderGraphView(entry, groups, possible, token) {
   const tables = new Set();
-  for (const { req } of groups) if (req.supabase) tables.add(req.supabase.table);
+  for (const { req } of groups) if (req.supabase?.table) tables.add(req.supabase.table);
   for (const { req } of groups) for (const q of req.backend?.queries ?? []) for (const t of q.tables ?? []) tables.add(t.name);
   for (const c of possible) for (const q of c.route?.queries ?? []) for (const t of q.tables) tables.add(t.name);
 
@@ -636,7 +641,8 @@ function renderRequest(req, count) {
   // Supabase talks directly to PostgREST, so no Node instrumentation is needed.
   if (req.backend || !req.supabase) rows.push(backend);
   if (req.supabase) rows.push(renderSupabase(req.supabase));
-  for (const q of req.backend?.queries ?? []) rows.push(renderQuery(q));
+  const dupes = duplicateQueryCounts(req.backend?.queries ?? []);
+  for (const q of req.backend?.queries ?? []) rows.push(renderQuery(q, dupes.get(normalizeSql(q.sql)) ?? 0));
   // The backend left some out to keep its response header small.
   const hidden = req.backend?.truncated;
   if (hidden) {
@@ -649,15 +655,22 @@ function renderRequest(req, count) {
 
 function renderSupabase(supabase) {
   const row = el('div', { className: 'hop' }, el('span', { className: 'tag', textContent: 'Supabase' }));
-  row.append(
-    el('span', { textContent: `${supabase.operation} ` }),
-    el('button', {
-      className: 'db read',
-      textContent: supabase.table,
-      title: `Open ${supabase.table}`,
-      onclick: () => showTable(supabase.table),
-    }),
-  );
+  if (supabase.rpc) {
+    row.append(
+      el('span', { textContent: 'rpc ' }),
+      el('span', { className: 'mono', textContent: supabase.rpc }),
+    );
+  } else {
+    row.append(
+      el('span', { textContent: `${supabase.operation} ` }),
+      el('button', {
+        className: 'db read',
+        textContent: supabase.table,
+        title: `Open ${supabase.table}`,
+        onclick: () => showTable(supabase.table),
+      }),
+    );
+  }
   if (supabase.columns.length) row.append(el('span', { className: 'muted', textContent: ` · ${supabase.columns.join(', ')}` }));
   if (supabase.filters.length) {
     row.append(
@@ -696,7 +709,7 @@ function originOf(req) {
 
 // Database: one row per SQL query the backend ran for this request.
 //   Database  orders.js:5  INSERT INTO orders … [orders ✎] [users] [products]  4 ms · 1 row
-function renderQuery(q) {
+function renderQuery(q, repeatCount = 0) {
   const row = el('div', { className: 'hop' }, el('span', { className: 'tag', textContent: 'Database' }));
   row.append(
     q.file
@@ -721,6 +734,15 @@ function renderQuery(q) {
     );
   }
   if (q.static) return row; // not run yet — no timing to show
+  if (repeatCount >= 3) {
+    row.append(
+      el('span', {
+        className: 'nplus1',
+        textContent: `N+1 ×${repeatCount}`,
+        title: `Possible N+1 query — this SQL pattern ran ${repeatCount} times in this request`,
+      }),
+    );
+  }
   const stats = q.error
     ? `error: ${q.error}`
     : `${q.duration == null ? '?' : Math.round(q.duration)} ms · ${q.rowCount ?? '?'} row${q.rowCount === 1 ? '' : 's'}`;
@@ -766,7 +788,7 @@ function renderTable(t) {
   // Structure
   view.append(el('h4', { textContent: 'STRUCTURE' }));
   const grid = el('table', { className: 'cols' });
-  grid.append(el('tr', {}, ...['Column', 'Type', 'Null', 'Key'].map((h) => el('th', { textContent: h }))));
+  grid.append(el('tr', {}, ...['Column', 'Type', 'Null', 'Default', 'Key'].map((h) => el('th', { textContent: h }))));
   for (const c of t.columns) {
     const key = el('td');
     if (t.primaryKey.includes(c.name)) key.append(el('span', { className: 'pk', textContent: 'PK' }));
@@ -779,6 +801,7 @@ function renderTable(t) {
         el('td', { className: 'mono', textContent: c.name }),
         el('td', { className: 'muted', textContent: c.type }),
         el('td', { className: 'muted', textContent: c.nullable ? 'yes' : '' }),
+        el('td', { className: 'mono muted', textContent: c.default == null ? '' : String(c.default) }),
         key,
       ),
     );
@@ -796,6 +819,24 @@ function renderTable(t) {
   }
   if (!t.references.length && !t.referencedBy.length) rel.append(el('div', { className: 'muted', textContent: 'No foreign keys.' }));
   view.append(rel);
+
+  // Indexes
+  if (Array.isArray(t.indexes)) {
+    view.append(el('h4', { textContent: 'INDEXES' }));
+    const idxBox = el('div', { className: 'relations' });
+    if (!t.indexes.length) idxBox.append(el('div', { className: 'muted', textContent: 'No indexes.' }));
+    for (const idx of t.indexes) {
+      const row = el('div', {});
+      if (idx.primary) row.append(el('span', { className: 'pk', textContent: 'PK' }));
+      else if (idx.unique) row.append(el('span', { className: 'pk', textContent: 'UNIQUE' }));
+      row.append(
+        el('span', { className: 'mono', textContent: idx.name }),
+        el('span', { className: 'muted', textContent: ` (${idx.columns.join(', ')})` }),
+      );
+      idxBox.append(row);
+    }
+    view.append(idxBox);
+  }
 
   // Changes
   view.append(el('h4', { textContent: 'RECENT CHANGES' }));
