@@ -34,8 +34,9 @@ Every step opens the actual code. Calls a component *could* make but hasn't yet
 ## What you get
 
 - **Component chain** from React's own tree, with the exact JSX line of each usage
-- **Data flow** per component, as a list or a graph: frontend functions → API route →
-  backend handler → SQL queries → tables → related tables
+- **Data flow** per component, as a list or a swimlane lineage graph: frontend functions → API route →
+  backend handler → SQL queries → tables → related tables, with **live search**, **N+1 warnings**,
+  **light / monochrome dark mode**, a **panel width slider**, and **Open in new tab ↗**
 - **Code viewer** at every step, and "Open in editor"
 - **Possible calls**: static analysis of calls not made yet (dashed in the graph)
 - **ORMs**: Prisma and Drizzle queries show their SQL, tables and the line in your code

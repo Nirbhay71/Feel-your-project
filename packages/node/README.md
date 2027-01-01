@@ -11,8 +11,8 @@ Backend half of Feel (setup guide: `@feel-dev/vite-plugin`, or `@feel-dev/next` 
   `getConnection()`, transactions, `connection.prepare()` statements — and **Drizzle** (`drizzle-orm/mysql2`). `PoolCluster` is
   best effort: its queries show up, but the line may be missing
 - the same for **SQLite** through `better-sqlite3` (`.all()`, `.get()`, `.run()`, `.iterate()`, `db.exec()`,
-  transactions) and `@libsql/client` (`execute()`, `batch()`, `executeMultiple()`, transactions without their
-  BEGIN / COMMIT) — and **Drizzle** (`drizzle-orm/better-sqlite3`, `drizzle-orm/libsql`)
+  transactions), `@libsql/client` (`execute()`, `batch()`, `executeMultiple()`, transactions without their
+  BEGIN / COMMIT), and Node's built-in `node:sqlite` (opt-in via `FEEL_NODE_SQLITE=1` or `instrumentNodeSqlite`) — and **Drizzle** (`drizzle-orm/better-sqlite3`, `drizzle-orm/libsql`)
 - a request id, which Postgres change tracking uses to link row changes back to the request
   (MySQL and SQLite connections aren't tagged — no extra SQL is sent, since change history is Postgres only)
 
