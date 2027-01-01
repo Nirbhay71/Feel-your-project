@@ -109,14 +109,14 @@ import '@feel-dev/next/client';
 export { GET, POST } from '@feel-dev/next/agent';
 ```
 
-Works with Turbopack (`next dev`) and webpack (`next dev --webpack`), Next 16+.
+Works with Turbopack (`next dev` on 16+, `next dev --turbopack` on 15.3+) and webpack (`next dev --webpack` on 16+, `next dev` on 15.3+).
 Full guide: [packages/next/README.md](packages/next/README.md).
 
 ## Supported
 
 | | |
 |---|---|
-| Frontend | React 19 (dev mode) on Vite — tested with Vite 7 and 8 — or on **Next.js** App Router (16+; Turbopack or webpack) |
+| Frontend | React 19 (dev mode) on Vite — tested with Vite 7 and 8 — or on **Next.js** App Router (15.3+; Turbopack or webpack) |
 | Data fetching | `fetch`, axios, `axios.create` instances (incl. interceptors), wrapper functions, custom hooks, API objects (`userApi.getAll()`), React Query, SWR |
 | Supabase | Hosted `*.supabase.co`, local CLI (`:54321`), and configurable custom hosts: `/rest/v1/<table>` (operations, columns, filters) and `/rest/v1/rpc/<fn>` calls in List and Graph; table details with a connection to the same Postgres database |
 | Imports | relative, Vite `resolve.alias`, tsconfig/jsconfig `paths` + `baseUrl`, `package.json` `"imports"` |
@@ -133,7 +133,7 @@ Full guide: [packages/next/README.md](packages/next/README.md).
 - **MySQL change history** — the table view shows columns, keys and foreign keys, but recording changes is Postgres only
 - **Other MySQL paths**: `mariadb/callback` and Prisma on MySQL; mysql2's `PoolCluster` is best effort (a query's line may be missing)
 - **SQLite change history**, and other SQLite drivers (`node:sqlite`, `sqlite3`, `bun:sqlite`)
-- **Next.js beyond Route Handlers and Server Actions**: data fetched inside Server Components, `middleware.ts` / `proxy.ts`, the edge runtime, `output: 'export'`, and Next before 16 (Server Components still get their DOM tags; a Server Component that renders a client one isn't in its chain)
+- **Next.js beyond Route Handlers and Server Actions**: data fetched inside Server Components, `middleware.ts` / `proxy.ts`, the edge runtime, `output: 'export'`, and Next before 15.3 (Server Components still get their DOM tags; a Server Component that renders a client one isn't in its chain)
 - Create React App, Vue, Svelte — Feel needs React on Vite or Next.js today
 - **Supabase static detection**: static `.from()` / `.rpc()` analysis without runtime requests
 - React 18 and older show a simpler, DOM-based component chain
@@ -183,7 +183,7 @@ npm run demo    # API :3001 + app :5173
 
 **The agent is unavailable or table details do not load.** Check the dev server and use **Retry** if analysis failed. Table details load separately from the graph; a slow or unreachable database does not hide the data flow. A database connection is optional for component, request, handler and SQL nodes.
 
-**`npm install` reports `ERESOLVE` for Next.js.** `@feel-dev/next` needs Next.js 16 or newer.
+**`npm install` reports `ERESOLVE` for Next.js.** `@feel-dev/next` needs Next.js 15.3 or newer.
 Upgrade the app with `npx @next/codemod@canary upgrade latest`, then install again.
 
 **Alt + right-click does nothing.** Feel runs in development with React 19. In Vite, put `feel()`

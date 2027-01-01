@@ -11,7 +11,12 @@ const DEV = 'phase-development-server';
 const BUILD = 'phase-production-build';
 const BACKEND = ['@feel-dev/node', '@feel-dev/agent'];
 
-test.afterEach(() => delete process.env.__FEEL_NEXT);
+const FEEL_NEXT_KEY = Symbol.for('@feel-dev/next.config');
+
+test.afterEach(() => {
+  delete process.env.__FEEL_NEXT;
+  delete globalThis[FEEL_NEXT_KEY];
+});
 
 test('outside next dev: only keeps Feel’s backend packages out of the server bundle', async () => {
   const user = { reactStrictMode: true, serverExternalPackages: ['sharp'] };
@@ -22,6 +27,7 @@ test('outside next dev: only keeps Feel’s backend packages out of the server b
   assert.equal(config.turbopack, undefined);
   assert.equal(config.webpack, undefined);
   assert.equal(process.env.__FEEL_NEXT, undefined);
+  assert.equal(globalThis[FEEL_NEXT_KEY], undefined);
   assert.deepEqual(user.serverExternalPackages, ['sharp'], 'user config not mutated');
 });
 
@@ -87,20 +93,64 @@ test('function config, and the app’s own webpack hook and Turbopack rules are 
   assert.equal(edge.module.rules.at(-1).use[0].options.server, false, 'edge builds never wrap route handlers');
 });
 
-test('Next.js older than 16: a warning, and the config as it was', async (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-next15-'));
+test('Next.js version support: warns below 15.3, condition-map rules on 15.3+, unchanged on 16', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-next-ver-'));
   fs.mkdirSync(path.join(root, 'node_modules', 'next'), { recursive: true });
   fs.writeFileSync(path.join(root, 'package.json'), '{}');
-  fs.writeFileSync(path.join(root, 'node_modules', 'next', 'package.json'), '{"name":"next","version":"15.5.4"}');
+  const setVersion = (version) =>
+    fs.writeFileSync(path.join(root, 'node_modules', 'next', 'package.json'), JSON.stringify({ name: 'next', version }));
   const warn = t.mock.method(console, 'warn', () => {});
   try {
     const user = { reactStrictMode: true };
-    assert.equal(await withFeel(user, { root })(DEV, {}), user);
-    assert.match(warn.mock.calls[0].arguments[0], /Next\.js 15 .*16 or later/);
-    assert.equal(process.env.__FEEL_NEXT, undefined, 'the agent route stays off');
 
-    fs.writeFileSync(path.join(root, 'node_modules', 'next', 'package.json'), '{"name":"next","version":"16.0.0"}');
-    assert.ok((await withFeel(user, { root })(DEV, {})).turbopack, 'Next 16 is fine');
+    for (const old of ['14.2.0', '15.2.9']) {
+      warn.mock.resetCalls();
+      delete process.env.__FEEL_NEXT;
+      delete globalThis[FEEL_NEXT_KEY];
+      setVersion(old);
+      assert.equal(await withFeel(user, { root })(DEV, {}), user, `Next ${old} leaves config alone`);
+      assert.match(warn.mock.calls[0].arguments[0], new RegExp(`Next\\.js ${old.replace(/\./g, '\\.')} .*15\\.3 or later`));
+      assert.equal(process.env.__FEEL_NEXT, undefined, `Next ${old}: agent route stays off`);
+      assert.equal(globalThis[FEEL_NEXT_KEY], undefined, `Next ${old}: globalThis setting stays off`);
+    }
+
+    for (const v15 of ['15.3.0', '15.3.0-canary.1', '15.5.18']) {
+      warn.mock.resetCalls();
+      delete process.env.__FEEL_NEXT;
+      delete globalThis[FEEL_NEXT_KEY];
+      setVersion(v15);
+      const out = await withFeel(user, { root })(DEV, {});
+      assert.equal(warn.mock.callCount(), 0, `Next ${v15} warns nothing`);
+      const rule = out.turbopack.rules['*.{js,jsx,ts,tsx,mjs}'];
+      assert.equal(Array.isArray(rule), false, `Next ${v15} uses a condition map, not a rule array`);
+      assert.deepEqual(Object.keys(rule), ['foreign', 'node', 'default'], `Next ${v15}: foreign runs before node/default`);
+      assert.equal(rule.foreign, false);
+      assert.deepEqual(rule.node.loaders[0].options, { root, server: true });
+      assert.deepEqual(rule.default.loaders[0].options, { root, server: false });
+      assert.match(rule.node.loaders[0].loader, /loader\.cjs$/);
+      assert.match(rule.default.loaders[0].loader, /loader\.cjs$/);
+    }
+
+    // Existing loaders (array shorthand or { loaders, as }) are kept on Next 15 without emitting a rule array.
+    setVersion('15.3.0');
+    const svgRule = { loaders: ['svg-loader'] };
+    const withExisting = await withFeel({
+      turbopack: { rules: { '*.svg': svgRule, '*.{js,jsx,ts,tsx,mjs}': { loaders: ['other-loader'], as: '*.js' } } },
+    }, { root })(DEV, {});
+    assert.equal(withExisting.turbopack.rules['*.svg'], svgRule);
+    const merged15 = withExisting.turbopack.rules['*.{js,jsx,ts,tsx,mjs}'];
+    assert.equal(merged15.foreign, false);
+    assert.equal(merged15.node.as, '*.js');
+    assert.equal(merged15.node.loaders[1], 'other-loader');
+    assert.equal(merged15.default.loaders[1], 'other-loader');
+
+    setVersion('16.0.0');
+    const out16 = await withFeel(user, { root })(DEV, {});
+    const rules16 = out16.turbopack.rules['*.{js,jsx,ts,tsx,mjs}'];
+    assert.ok(Array.isArray(rules16), 'Next 16 keeps the rule array format');
+    assert.equal(rules16.length, 2);
+    assert.deepEqual(rules16[0].condition, { all: [{ not: 'foreign' }, { not: 'node' }] });
+    assert.deepEqual(rules16[1].condition, { all: [{ not: 'foreign' }, 'node'] });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -115,5 +165,5 @@ test('package: every public entry has its TypeScript declarations (strict TS app
     assert.equal(Object.keys(pkg.exports[entry])[0], 'types', `${entry}: "types" comes first`);
   }
   assert.ok(pkg.files.includes('types'));
-  assert.equal(pkg.peerDependencies.next, '>=16');
+  assert.equal(pkg.peerDependencies.next, '>=15.3');
 });

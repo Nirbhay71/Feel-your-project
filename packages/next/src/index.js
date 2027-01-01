@@ -17,7 +17,7 @@
 // is bundled there: the agent route then needs nothing at runtime, so it
 // answers 404 even when Feel was installed as a dev dependency and left out.)
 //
-// Needs Next.js 16 or later (the Turbopack rule format withFeel writes);
+// Needs Next.js 15.3 or later (when `turbopack` config became stable);
 // with an older Next it warns and leaves the config alone.
 //
 // Two small files of your own finish the setup (see README):
@@ -35,7 +35,8 @@ const DEV_PHASE = 'phase-development-server';
 const LOADER = fileURLToPath(new URL('./loader.cjs', import.meta.url));
 const OWN_PACKAGES = ['@feel-dev/next', '@feel-dev/node', '@feel-dev/agent'];
 const BACKEND_PACKAGES = ['@feel-dev/node', '@feel-dev/agent'];
-const MIN_NEXT = 16;
+const MIN_NEXT = [15, 3];
+const FEEL_NEXT_KEY = Symbol.for('@feel-dev/next.config');
 // Loaded by instrumentation.js *and* imported by route handlers: bundled,
 // they'd be two copies and only one would be patched. (Next already keeps
 // pg, better-sqlite3, @libsql/client, Prisma and Express external by default.)
@@ -61,9 +62,9 @@ export function withFeel(nextConfig = {}, options = {}) {
     if (phase !== DEV_PHASE) return { ...config, serverExternalPackages: externals(config, BACKEND_PACKAGES) };
 
     const root = path.resolve(options.root ?? process.cwd());
-    const version = nextMajor(root);
-    if (version != null && version < MIN_NEXT) {
-      console.warn(`[feel] Next.js ${version} found — Feel needs Next.js ${MIN_NEXT} or later; running without it.`);
+    const version = nextVersion(root);
+    if (version != null && !isSupportedNext(version)) {
+      console.warn(`[feel] Next.js ${version.raw} found — Feel needs Next.js ${MIN_NEXT.join('.')} or later; running without it.`);
       return config;
     }
 
@@ -77,8 +78,10 @@ export function withFeel(nextConfig = {}, options = {}) {
     trackPeers();
     const basePath = config.basePath ?? '';
     const turbopackRoot = config.turbopack?.root;
-    // Read by the agent route, which runs in this same process.
-    process.env.__FEEL_NEXT = JSON.stringify({
+    // Read by the agent route, which runs in this same process. Kept on
+    // globalThis too because Next 15 webpack's env reload wipes keys added
+    // inside an async next.config function.
+    const settings = JSON.stringify({
       root,
       turbopackRoot: turbopackRoot && path.resolve(root, turbopackRoot),
       projectRoot: options.projectRoot && path.resolve(root, options.projectRoot),
@@ -87,6 +90,8 @@ export function withFeel(nextConfig = {}, options = {}) {
       allowedHosts: options.allowedHosts ?? config.allowedDevOrigins ?? [],
       allowedAddresses: options.allowedAddresses ?? [],
     });
+    process.env.__FEEL_NEXT = settings;
+    globalThis[FEEL_NEXT_KEY] = settings;
 
     const hasAxios = canResolve(root, 'axios');
     return {
@@ -95,7 +100,7 @@ export function withFeel(nextConfig = {}, options = {}) {
       // (@feel-dev/next/client reads it; Next writes the value into the bundle).
       env: { ...config.env, FEEL_BASE_PATH: basePath },
       serverExternalPackages: externals(config, [...OWN_PACKAGES, ...DRIVERS]),
-      turbopack: turbopackConfig(config.turbopack, root, hasAxios),
+      turbopack: turbopackConfig(config.turbopack, root, hasAxios, version),
       webpack: webpackHook(config.webpack, root, hasAxios),
     };
   };
@@ -114,20 +119,34 @@ function externals(config, ours) {
 // one for the browser build, one for the Node.js server build, which also
 // wraps route handlers. The loader runs in a worker, so it gets what it needs
 // as options rather than from process.env.
-function turbopackConfig(turbopack = {}, root, hasAxios) {
-  const rule = (server) => ({
-    loaders: [{ loader: LOADER, options: { root, server } }],
-    condition: { all: [{ not: 'foreign' }, server ? 'node' : { not: 'node' }] },
-  });
+function turbopackConfig(turbopack = {}, root, hasAxios, version) {
   const rules = { ...turbopack.rules };
-  rules[SOURCE_FILES] = [rule(false), rule(true), ...[].concat(rules[SOURCE_FILES] ?? [])];
+  if (version?.major === 15) {
+    // Next 15.3–15.5 accepts one nested condition map per glob rather than an
+    // array of rules with `condition: { all: [...] }`. Keys run in order, so
+    // `foreign: false` skips node_modules before matching `node` or `default`.
+    const existing = rules[SOURCE_FILES];
+    const extra = Array.isArray(existing) ? existing : Array.isArray(existing?.loaders) ? existing.loaders : [];
+    const as = !Array.isArray(existing) && existing?.as ? { as: existing.as } : {};
+    rules[SOURCE_FILES] = {
+      foreign: false,
+      node: { loaders: [{ loader: LOADER, options: { root, server: true } }, ...extra], ...as },
+      default: { loaders: [{ loader: LOADER, options: { root, server: false } }, ...extra], ...as },
+    };
+  } else {
+    const rule = (server) => ({
+      loaders: [{ loader: LOADER, options: { root, server } }],
+      condition: { all: [{ not: 'foreign' }, server ? 'node' : { not: 'node' }] },
+    });
+    rules[SOURCE_FILES] = [rule(false), rule(true), ...[].concat(rules[SOURCE_FILES] ?? [])];
+  }
 
   const resolveAlias = { ...turbopack.resolveAlias };
   if (hasAxios) resolveAlias['@feel-dev/next/axios'] = '@feel-dev/next/axios-patch';
   return { ...turbopack, rules, resolveAlias };
 }
 
-// webpack (`next dev --webpack`): your hook first, then our rule last in the
+// webpack (`next dev` on 15, `next dev --webpack` on 16): your hook first, then our rule last in the
 // list — webpack runs a rule list bottom-up, so ours sees the source before
 // Next's SWC compiles it.
 function webpackHook(userHook, root, hasAxios) {
@@ -148,15 +167,21 @@ function webpackHook(userHook, root, hasAxios) {
   };
 }
 
-// The installed Next's major version, or null when it can't be found.
-function nextMajor(root) {
+// The installed Next's version ({ major, minor, raw }), or null when it can't be found.
+function nextVersion(root) {
   try {
     const file = createRequire(path.join(root, 'package.json')).resolve('next/package.json');
     const { version } = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return Number(String(version).split('.')[0]) || null;
+    const match = String(version).match(/^(\d+)\.(\d+)/);
+    return match ? { major: Number(match[1]), minor: Number(match[2]), raw: String(version) } : null;
   } catch {
     return null;
   }
+}
+
+function isSupportedNext({ major, minor }) {
+  const [minMajor, minMinor] = MIN_NEXT;
+  return major > minMajor || (major === minMajor && minor >= minMinor);
 }
 
 function canResolve(root, name) {
