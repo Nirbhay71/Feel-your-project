@@ -48,3 +48,18 @@ test('diagnostics use the existing origin gates', async (t) => {
   assert.equal((await agent.handle({ ...request, headers: { ...request.headers, origin: 'https://evil.example' } })).status, 403);
   assert.equal((await agent.handle({ ...request, headers: { ...request.headers, 'sec-fetch-site': 'cross-site' } })).status, 403);
 });
+
+test('diagnostics resolve @prisma/client from the backend package in split layouts', async (t) => {
+  const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-diagnostics-split-'));
+  t.after(() => fs.rmSync(projectRoot, { recursive: true, force: true }));
+  const clientDir = path.join(projectRoot, 'client');
+  const serverDir = path.join(projectRoot, 'server');
+  fs.mkdirSync(clientDir, { recursive: true });
+  fs.mkdirSync(path.join(serverDir, 'node_modules', '@prisma', 'client'), { recursive: true });
+  fs.writeFileSync(path.join(clientDir, 'package.json'), JSON.stringify({ dependencies: { react: '^19', vite: '^7' } }));
+  fs.writeFileSync(path.join(serverDir, 'package.json'), JSON.stringify({ dependencies: { '@prisma/client': 'latest' } }));
+  fs.writeFileSync(path.join(serverDir, 'node_modules', '@prisma', 'client', 'package.json'), JSON.stringify({ name: '@prisma/client', version: '5.22.0' }));
+
+  const result = await diagnose({ root: clientDir, projectRoot, configured: false });
+  assert.equal(result.checks.find((c) => c.id === 'prisma')?.status, 'warning');
+});

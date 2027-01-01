@@ -54,8 +54,30 @@ export function createMysqlDb(connectionString) {
     const fold = (name) => (Number(server.case_mode) === 0 ? name : name.toLowerCase());
     const same = (a, b) => fold(a) === fold(b);
 
-    const tables = await select('SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?', [db]);
-    const name = tables.find((t) => same(t.name, requested))?.name; // as the database spells it
+    const findTable = async (schema, tableName) => {
+      const rows = await select('SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?', [schema]);
+      return rows.find((t) => same(t.name, tableName))?.name ?? null;
+    };
+
+    let targetDb = db;
+    let name = await findTable(db, requested);
+    // Support clicking cross-database foreign-key links ("other_db.table").
+    if (!name && requested.includes('.')) {
+      const dot = requested.indexOf('.');
+      const reqDb = requested.slice(0, dot);
+      const reqTable = requested.slice(dot + 1);
+      if (reqDb && reqTable) {
+        const schemas = await select('SELECT SCHEMA_NAME AS name FROM information_schema.SCHEMATA');
+        const matchedDb = schemas.find((s) => same(s.name, reqDb))?.name;
+        if (matchedDb) {
+          const matchedTable = await findTable(matchedDb, reqTable);
+          if (matchedTable) {
+            targetDb = matchedDb;
+            name = matchedTable;
+          }
+        }
+      }
+    }
     if (!name) return null;
 
     const [columns, primaryKey, foreignKeys, count] = await Promise.all([
@@ -64,14 +86,14 @@ export function createMysqlDb(connectionString) {
          FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
          ORDER BY ORDINAL_POSITION`,
-        [db, name],
+        [targetDb, name],
       ),
       select(
         `SELECT COLUMN_NAME AS name
          FROM information_schema.KEY_COLUMN_USAGE
          WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_NAME = 'PRIMARY'
          ORDER BY ORDINAL_POSITION`,
-        [db, name],
+        [targetDb, name],
       ),
       // Every foreign key of this database; both directions are picked out
       // below. Keys from *other* databases into this one are left out: finding
@@ -82,16 +104,16 @@ export function createMysqlDb(connectionString) {
          FROM information_schema.KEY_COLUMN_USAGE
          WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME IS NOT NULL
          ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION`,
-        [db],
+        [targetDb],
       ),
-      select(`SELECT COUNT(*) AS n FROM ${quoteIdent(db)}.${quoteIdent(name)}`),
+      select(`SELECT COUNT(*) AS n FROM ${quoteIdent(targetDb)}.${quoteIdent(name)}`),
     ]);
 
-    const local = (f) => same(f.to_db, db);
+    const local = (f) => same(f.to_db, targetDb);
     const isMariaDb = /mariadb/i.test(server.version);
 
     return {
-      name,
+      name: targetDb === db ? name : `${targetDb}.${name}`,
       rowCount: Number(count[0].n),
       columns: columns.map((c) => ({
         name: c.name,

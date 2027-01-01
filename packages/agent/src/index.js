@@ -46,6 +46,20 @@ const BUILD_DIRS = new Set(['.next', 'dist', 'build', '.vite', 'coverage', '.sve
 const LANGUAGES = { js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript' };
 
 const MYSQL_URL = /^(mysql2?|mariadb):\/\//i;
+const SQLITE_URL = /^(sqlite|file):/i;
+const MAX_BODY_BYTES = 1024 * 1024; // 1 MB — keeps dev agent bounded
+
+const normPath = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+const isWithinDir = (base, target) => normPath(target).startsWith(normPath(base + path.sep));
+function realpathNearest(target) {
+  let cur = target;
+  while (!fs.existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) return target;
+    cur = parent;
+  }
+  return fs.realpathSync(cur);
+}
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -72,11 +86,14 @@ class HttpError extends Error {
 export function createAgentHandler({ root, projectRoot, getModule, locateFrame, database, aliases, editorUrl = viteEditorUrl }) {
   const rootDir = path.resolve(root);
   const projectDir = projectRoot ? path.resolve(projectRoot) : findProjectRoot(rootDir);
+  const projectReal = realpathNearest(projectDir);
   setViteAliases(aliases, rootDir);
-  // Never hand a MySQL URL to pg — it would try to connect.
+  // Never hand a MySQL or SQLite URL to pg — it would try to connect.
   const isMysql = typeof database === 'string' && MYSQL_URL.test(database);
-  const db = database ? (isMysql ? createMysqlDb : createDb)(database) : null;
+  const isSqlite = typeof database === 'string' && SQLITE_URL.test(database);
+  const db = database && !isSqlite ? (isMysql ? createMysqlDb : createDb)(database) : null;
   const requireDb = () => {
+    if (isSqlite) throw new HttpError(501, 'SQLite table view is not supported yet — runtime SQL queries still work without feel({ database })');
     if (!db) throw new HttpError(503, 'No database configured — pass feel({ database: url })');
     return db;
   };
@@ -87,12 +104,21 @@ export function createAgentHandler({ root, projectRoot, getModule, locateFrame, 
   const locate = locateFrame ?? viteFrameLocator(getModule);
 
   // Security: resolve the path and refuse anything outside the project
-  // (e.g. file=../../Windows/win.ini) or anything that isn't source code.
+  // (e.g. file=../../Windows/win.ini or symlinks escaping the project) or
+  // anything that isn't source code.
   const safePath = (file) => {
     if (!file) throw new HttpError(400, 'Missing ?file=');
     const abs = path.resolve(rootDir, file);
+    const real = realpathNearest(abs);
     const inBuild = path.relative(projectDir, abs).split(path.sep).some((part) => BUILD_DIRS.has(part));
-    if (!abs.startsWith(projectDir + path.sep) || !SOURCE_FILE.test(abs) || abs.includes(`${path.sep}node_modules${path.sep}`) || inBuild) {
+    if (
+      !isWithinDir(projectDir, abs) ||
+      !isWithinDir(projectReal, real) ||
+      !SOURCE_FILE.test(abs) ||
+      abs.includes(`${path.sep}node_modules${path.sep}`) ||
+      real.includes(`${path.sep}node_modules${path.sep}`) ||
+      inBuild
+    ) {
       throw new HttpError(403, 'File is outside the project or not a source file');
     }
     return abs;
@@ -100,7 +126,7 @@ export function createAgentHandler({ root, projectRoot, getModule, locateFrame, 
 
   const routes = {
     async 'GET /diagnostics'() {
-      return diagnose({ root: rootDir, projectRoot: projectDir, configured: !!database, mysql: isMysql, probe: () => db.probe() });
+      return diagnose({ root: rootDir, projectRoot: projectDir, configured: !!database, mysql: isMysql, sqlite: isSqlite, probe: () => db.probe() });
     },
     async 'GET /source'(q) {
       let abs = safePath(q.get('file'));
@@ -258,7 +284,12 @@ function findRange(ast, line) {
 
 async function readRaw(req) {
   let raw = '';
-  for await (const chunk of req) raw += chunk;
+  let size = 0;
+  for await (const chunk of req) {
+    size += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
+    raw += chunk;
+  }
   return raw;
 }
 

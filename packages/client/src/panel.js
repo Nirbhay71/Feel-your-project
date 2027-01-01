@@ -217,7 +217,7 @@ onRequestsChange(() => {
   if (!current) return;
   if (diagnosticsBox.open && diagnosticsResult) renderChecks([...diagnosticsResult.checks, ...runtimeChecks(getRequests())]);
   renderFlow();
-  if (current.shown?.table) showTable(current.shown.table);
+  if (current.shown?.table) showTable(current.shown.table, { silent: true });
 });
 
 // --- Chain ----------------------------------------------------------------
@@ -686,24 +686,33 @@ function renderQuery(q) {
 
 // --- Table view (Layer 3) -------------------------------------------------------
 
-async function showTable(name) {
-  titleName.textContent = name;
-  titleFile.textContent = 'table · loading…';
-  if (current) current.shown = { table: name };
-  panel.classList.add('table-mode');
-  const token = (showCode.token = {});
-  codeBox.innerHTML = '<div class="status-msg">Loading…</div>';
-
-  const res = await fetch(agentUrl(`db/table?name=${encodeURIComponent(name)}`));
-  const table = await res.json();
-  if (showCode.token !== token || !current) return;
-  if (!res.ok) {
-    codeBox.replaceChildren(el('div', { className: 'status-msg', textContent: table.error }));
-    return;
+async function showTable(name, { silent = false } = {}) {
+  const token = silent ? showCode.token : (showCode.token = {});
+  if (!silent) {
+    titleName.textContent = name;
+    titleFile.textContent = 'table · loading…';
+    if (current) current.shown = { table: name };
+    panel.classList.add('table-mode');
+    codeBox.innerHTML = '<div class="status-msg">Loading…</div>';
   }
 
-  titleFile.textContent = `table · ${table.rowCount} rows · ${table.columns.length} columns`;
-  codeBox.replaceChildren(renderTable(table));
+  try {
+    const res = await fetch(agentUrl(`db/table?name=${encodeURIComponent(name)}`), { signal: AbortSignal.timeout(10000) });
+    const table = await res.json().catch(() => ({}));
+    if (showCode.token !== token || !current || (silent && current.shown?.table !== name)) return;
+    if (!res.ok) {
+      if (!silent) codeBox.replaceChildren(el('div', { className: 'status-msg', textContent: table.error ?? `Failed to load table (${res.status}).` }));
+      return;
+    }
+
+    const scrollTop = codeBox.scrollTop;
+    titleFile.textContent = `table · ${table.rowCount} rows · ${table.columns.length} columns`;
+    codeBox.replaceChildren(renderTable(table));
+    if (silent) codeBox.scrollTop = scrollTop;
+  } catch (err) {
+    if (showCode.token !== token || !current || silent) return;
+    codeBox.replaceChildren(el('div', { className: 'status-msg', textContent: `Couldn't load table: ${err.message}` }));
+  }
 }
 
 function renderTable(t) {
@@ -823,13 +832,14 @@ function renderCause(c) {
 // INSERT → the new row's values; UPDATE → only what changed; DELETE → the old row.
 function describeChange(c) {
   const fmt = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
-  if (c.op === 'UPDATE') {
+  if (c.op === 'UPDATE' && c.row_data && c.old_data) {
     return Object.keys(c.row_data)
       .filter((k) => JSON.stringify(c.row_data[k]) !== JSON.stringify(c.old_data[k]))
       .map((k) => `${k}: ${fmt(c.old_data[k])} → ${fmt(c.row_data[k])}`)
       .join(', ');
   }
   const row = c.row_data ?? c.old_data;
+  if (!row || typeof row !== 'object') return '';
   return Object.entries(row)
     .filter(([k]) => k !== 'id')
     .map(([k, v]) => `${k}=${fmt(v)}`)
@@ -838,12 +848,17 @@ function describeChange(c) {
 
 async function enableAudit(tableName) {
   codeBox.innerHTML = '<div class="status-msg">Installing triggers…</div>';
-  const res = await fetch(agentUrl(`db/audit`), { method: 'POST', headers: { 'X-Feel': '1' } });
-  if (!res.ok) {
-    codeBox.replaceChildren(el('div', { className: 'status-msg', textContent: (await res.json()).error }));
-    return;
+  try {
+    const res = await fetch(agentUrl(`db/audit`), { method: 'POST', headers: { 'X-Feel': '1' }, signal: AbortSignal.timeout(10000) });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      codeBox.replaceChildren(el('div', { className: 'status-msg', textContent: body.error ?? `Failed to enable change tracking (${res.status}).` }));
+      return;
+    }
+    showTable(tableName);
+  } catch (err) {
+    codeBox.replaceChildren(el('div', { className: 'status-msg', textContent: `Failed to enable change tracking: ${err.message}` }));
   }
-  showTable(tableName);
 }
 
 function tableLink(name, label = name) {
@@ -896,7 +911,7 @@ async function fetchSource(params) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null)).toString();
   if (!sourceCache.has(q)) {
     const res = await fetch(agentUrl(`source?${q}`));
-    const body = await res.json();
+    const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error ?? res.statusText);
     sourceCache.set(q, body);
   }
@@ -934,7 +949,7 @@ function scrollToHighlight() {
 function openInEditor() {
   const shown = current?.shown;
   if (!shown?.absPath) return; // e.g. a table view — nothing to open
-  fetch(shown.openUrl ?? `/__open-in-editor?file=${encodeURIComponent(`${shown.absPath}:${shown.highlightLine}`)}`);
+  fetch(shown.openUrl ?? `/__open-in-editor?file=${encodeURIComponent(`${shown.absPath}:${shown.highlightLine}`)}`).catch(() => {});
 }
 
 shadow.querySelector('.open-editor').onclick = openInEditor;

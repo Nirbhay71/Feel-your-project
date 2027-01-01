@@ -45,10 +45,23 @@ const selectedBox = shadow.querySelector('.box.selected');
 let selectedEl = null;
 
 // "src/components/StatCard.jsx:3:5|StatCard" → { file, line, column, component }
+// Returns null if an element's data-src belongs to something else (e.g. lazy images).
 function parseSrc(value) {
-  const [loc, component] = value.split('|');
-  const [, file, line, column] = loc.match(/^(.*):(\d+):(\d+)$/);
-  return { file, line: Number(line), column: Number(column), component };
+  if (typeof value !== 'string') return null;
+  const sep = value.lastIndexOf('|');
+  if (sep < 0) return null;
+  const loc = value.slice(0, sep);
+  const component = value.slice(sep + 1);
+  const match = loc.match(/^(.*):(\d+):(\d+)$/);
+  if (!match || !component) return null;
+  return { file: match[1], line: Number(match[2]), column: Number(match[3]), component };
+}
+
+function closestFeelEl(target) {
+  for (let cur = target?.closest?.(`[${ATTR}]`); cur; cur = cur.parentElement?.closest(`[${ATTR}]`)) {
+    if (parseSrc(cur.getAttribute(ATTR))) return cur;
+  }
+  return null;
 }
 
 // Fallback chain from the DOM alone (used when React's fiber tree isn't available).
@@ -58,7 +71,7 @@ function parseSrc(value) {
 // Returned outermost first: [Dashboard, StatCard].
 function buildChain(el) {
   const chain = [];
-  for (let cur = el; cur; cur = cur.parentElement?.closest(`[${ATTR}]`)) {
+  for (let cur = closestFeelEl(el); cur; cur = closestFeelEl(cur.parentElement)) {
     const info = parseSrc(cur.getAttribute(ATTR));
     const prev = chain[chain.length - 1];
     if (prev && prev.component === info.component && prev.file === info.file) continue;
@@ -84,7 +97,7 @@ function placeBox(box, el, label) {
     height: `${r.height}px`,
   });
   const tag = el.getAttribute(ATTR);
-  box.querySelector('.label').textContent = label ?? (tag ? parseSrc(tag).component : '');
+  box.querySelector('.label').textContent = label ?? parseSrc(tag)?.component ?? '';
 }
 
 // Move the red outline to an element (also used when the panel switches
@@ -125,7 +138,7 @@ function clear() {
 window.addEventListener(
   'mousemove',
   (e) => {
-    const el = e.altKey && !isInPanel(e) ? e.target.closest?.(`[${ATTR}]`) : null;
+    const el = e.altKey && !isInPanel(e) ? closestFeelEl(e.target) : null;
     placeBox(hoverBox, el && el !== selectedEl ? el : null);
   },
   true,
@@ -141,7 +154,7 @@ window.addEventListener(
   'contextmenu',
   (e) => {
     if (!e.altKey || isInPanel(e)) return;
-    const el = e.target.closest?.(`[${ATTR}]`);
+    const el = closestFeelEl(e.target);
     if (!el) return;
     e.preventDefault();
     e.stopPropagation();

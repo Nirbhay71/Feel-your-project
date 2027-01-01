@@ -84,8 +84,14 @@ export function hookHeaders(res, ctx) {
   res.writeHead = function (...args) {
     if (!res.headersSent) {
       res.setHeader(HEADER, headerValue(ctx));
-      // Lets the browser read the header even if the API is on another origin.
-      res.setHeader('Access-Control-Expose-Headers', HEADER);
+      // Lets the browser read the header even if the API is on another origin,
+      // without clobbering headers the app already exposes.
+      const existing = res.getHeader?.('Access-Control-Expose-Headers');
+      if (!existing) res.setHeader('Access-Control-Expose-Headers', HEADER);
+      else {
+        const list = [].concat(existing).join(', ');
+        if (!list.toLowerCase().includes(HEADER.toLowerCase())) res.setHeader('Access-Control-Expose-Headers', `${list}, ${HEADER}`);
+      }
     }
     return writeHead.apply(this, args);
   };

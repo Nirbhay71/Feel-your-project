@@ -30,9 +30,9 @@ export async function resolveHandler(abs, line, index = 0) {
   if (!call) return null;
 
   // Drop the path argument ('/stats'); what's left are the handlers.
-  const handlers = call
-    .get('arguments')
-    .filter((a) => !a.isStringLiteral() && !a.isTemplateLiteral() && !a.isRegExpLiteral());
+  // Flatten middleware arrays to match @feel-dev/node's .flat(Infinity).
+  const flatten = (paths) => paths.flatMap((a) => (a.isArrayExpression() ? flatten(a.get('elements').filter((el) => el?.node)) : [a]));
+  const handlers = flatten(call.get('arguments')).filter((a) => !a.isStringLiteral() && !a.isTemplateLiteral() && !a.isRegExpLiteral());
   const arg = handlers[index] ?? handlers[handlers.length - 1];
   if (!arg) return null;
 

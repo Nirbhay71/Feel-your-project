@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { nextMajor, serverEntry } from './detect.js';
 import { configEdit, firstImport, instrumentationEdit } from './transform.js';
 
+const INIT_VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 function within(root, file) { return file === root || file.startsWith(root + path.sep); }
 export function safeFile(root, file) {
   const resolved = path.resolve(file);
@@ -36,7 +38,7 @@ export function planSetup({ root, app, backend = null }) {
     } catch (error) { plan.manual.push({ file, message: error.message, snippet: create }); }
   };
   const install = (project, name) => {
-    if (!project.deps[name]) plan.installs.push({ cwd: project.dir, packages: [name + '@^0.2.1'] });
+    if (!project.deps[name]) plan.installs.push({ cwd: project.dir, packages: [`${name}@^${INIT_VERSION}`] });
   };
 
   if (app.framework === 'vite') {

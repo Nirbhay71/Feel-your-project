@@ -13,6 +13,10 @@ instrumentExpress(express); // before any routes are defined
 const app = express();
 const router = express.Router();
 router.get('/', (req, res) => res.json({ ok: true })); // REGISTERED_HERE
+router.get('/exposed', (req, res) => {
+  res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id');
+  res.json({ ok: true });
+});
 router.get('/:id', function getThing(req, res) {
   res.status(404).json({ error: 'nope' });
 });
@@ -53,6 +57,14 @@ test('error responses still carry the route, with the handler name', async () =>
     const info = route(res);
     assert.equal(info.path, '/api/things/:id');
     assert.equal(info.handlers[0].name, 'getThing');
+  });
+});
+
+test('preserves existing Access-Control-Expose-Headers', async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/things/exposed`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('access-control-expose-headers'), 'X-Request-Id, X-Feel-Route');
   });
 });
 

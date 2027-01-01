@@ -155,8 +155,11 @@ test('mysql: table view on a real server', { skip: !SERVER_URL && 'set FEEL_MYSQ
     ]);
   });
 
-  await t.test('a key into another database names that database', async () => {
+  await t.test('a key into another database names that database and opens it', async () => {
     assert.deepEqual((await table('users')).references, [{ from_column: 'region_id', to_table: `${other}.regions`, to_column: 'id' }]);
+    const regions = await table(`${other}.regions`);
+    assert.equal(regions.name, `${other}.regions`);
+    assert.deepEqual(regions.primaryKey, ['id']);
   });
 
   await t.test('views, and names that need quoting', async () => {
