@@ -2,13 +2,13 @@
 //
 //   import '@feel-dev/node/register';
 //
-// It patches Express, pg, mysql2, mariadb, better-sqlite3, @libsql/client and
+// It patches Express, pg, mysql2, mysql, mariadb, better-sqlite3, @libsql/client and
 // Drizzle (whichever are installed) before your own files run. Does nothing in production.
 
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentMariadb, wrapMariadb, instrumentBetterSqlite3, instrumentLibsql, instrumentNodeSqlite, instrumentDrizzle } from './index.js';
+import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentMysql, instrumentMariadb, wrapMariadb, instrumentBetterSqlite3, instrumentLibsql, instrumentNodeSqlite, instrumentDrizzle } from './index.js';
 
 const DIALECTS = ['pg-core', 'mysql-core', 'sqlite-core', 'singlestore-core'];
 const LIBSQL = ['sqlite3', 'http', 'ws'].map((name) => `@libsql/client/${name}`);
@@ -38,6 +38,10 @@ if (process.env.NODE_ENV !== 'production') {
   // require patches.
   const mysql2 = tryRequire('mysql2');
   if (mysql2) instrumentMysql2(mysql2);
+
+  // CommonJS only, too.
+  const mysql = tryRequire('mysql');
+  if (mysql) instrumentMysql(mysql);
 
   // mariadb 3.5+ ships two copies: ES modules for import, whose classes are
   // reached by file (its "exports" hide them from a bare name), and one
