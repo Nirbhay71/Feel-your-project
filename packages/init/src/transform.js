@@ -8,6 +8,10 @@ const imported = (node, source) => node.type === 'ImportDeclaration' && node.sou
 const required = (node, source) => node?.type === 'CallExpression' && node.callee.name === 'require' && node.arguments[0]?.value === source;
 const moduleExport = (node) => node.type === 'ExpressionStatement' && node.expression.type === 'AssignmentExpression' && node.expression.left.type === 'MemberExpression' && node.expression.left.object.name === 'module' && node.expression.left.property.name === 'exports';
 function preamble(ast) { return ast.program.directives.at(-1)?.end ?? ast.program.interpreter?.end ?? 0; }
+function unwrap(node) {
+  while (node && (node.type === 'TSAsExpression' || node.type === 'TSSatisfiesExpression' || node.type === 'ParenthesizedExpression')) node = node.expression;
+  return node;
+}
 function unique(code, name) { while (new RegExp(`\\b${name}\\b`).test(code)) name += '_'; return name; }
 function configExport(ast) {
   const nodes = ast.program.body.filter((n) => n.type === 'ExportDefaultDeclaration' || moduleExport(n));
@@ -24,20 +28,38 @@ export function configEdit(code, file, framework, relativeRoot = '.') {
   if (ast.program.body.some((n) => imported(n, source.replace('@feel-dev/', '@feel/')) || n.type === 'VariableDeclaration' && n.declarations.some((d) => required(d.init, source.replace('@feel-dev/', '@feel/'))))) throw new Error('Legacy @feel packages found. Replace the old integration before adding @feel-dev to avoid loading Feel twice.');
   let binding;
   for (const node of ast.program.body) {
-    if (imported(node, source)) binding = node.specifiers.find((s) => framework === 'next' ? s.imported?.name === 'withFeel' : s.type === 'ImportDefaultSpecifier')?.local.name;
+    if (imported(node, source)) {
+      binding ??= node.specifiers.find((s) =>
+        framework === 'next'
+          ? s.type === 'ImportDefaultSpecifier' || s.imported?.name === 'withFeel'
+          : s.type === 'ImportDefaultSpecifier' || s.imported?.name === 'default',
+      )?.local.name;
+    }
     if (node.type === 'VariableDeclaration') for (const d of node.declarations) {
-      if (required(d.init, source) || d.init?.type === 'MemberExpression' && d.init.property.name === 'default' && required(d.init.object, source)) binding = d.id.type === 'Identifier' && framework === 'vite' ? d.id.name : d.id.type === 'ObjectPattern' ? d.id.properties.find((p) => p.key.name === 'withFeel')?.value.name : undefined;
+      if (required(d.init, source) || d.init?.type === 'MemberExpression' && d.init.property.name === 'default' && required(d.init.object, source)) {
+        binding ??= d.id.type === 'Identifier'
+          ? d.id.name
+          : d.id.type === 'ObjectPattern' && framework === 'next'
+            ? d.id.properties.find((p) => p.key?.name === 'withFeel')?.value.name
+            : undefined;
+      }
     }
   }
   const existing = !!binding;
   binding ??= unique(code, framework === 'next' ? 'feelWithNext' : 'feelPlugin');
+  const start = preamble(ast);
+  let inserted = false;
+  const prepend = (line) => {
+    out.appendLeft(start, `${!inserted && start ? '\n' : ''}${line}\n`);
+    inserted = true;
+  };
   let options = '';
   if (relativeRoot !== '.') {
     if (framework === 'next') options = `{ projectRoot: ${JSON.stringify(relativeRoot)} }`;
     else if (cjs) options = `{ projectRoot: require('node:path').resolve(__dirname, ${JSON.stringify(relativeRoot)}) }`;
     else {
       const url = unique(code, 'feelFileURLToPath');
-      out.appendLeft(preamble(ast), `\nimport { fileURLToPath as ${url} } from 'node:url';\n`);
+      prepend(`import { fileURLToPath as ${url} } from 'node:url';`);
       options = `{ projectRoot: ${url}(new URL(${JSON.stringify(relativeRoot + '/')}, import.meta.url)) }`;
     }
   }
@@ -46,29 +68,30 @@ export function configEdit(code, file, framework, relativeRoot = '.') {
     out.prependLeft(expression.start, `${binding}(`);
     out.appendRight(expression.end, `${options ? ', ' + options : ''})`);
   } else {
-    let object = expression;
-    if (object.type === 'Identifier') {
-      object = ast.program.body.flatMap((n) => (n.declaration ?? n).declarations ?? []).find((d) => d.id.name === object.name)?.init;
+    let object = unwrap(expression);
+    if (object?.type === 'Identifier') {
+      object = unwrap(ast.program.body.flatMap((n) => (n.declaration ?? n).declarations ?? []).find((d) => d.id.name === object.name)?.init);
     }
-    if (object?.type === 'CallExpression' && object.arguments.length === 1) object = object.arguments[0];
-    if (object?.type === 'ArrowFunctionExpression') object = object.body;
-    if (object?.type === 'ArrowFunctionExpression' || object?.type === 'FunctionExpression') object = object.body;
+    if (object?.type === 'CallExpression' && object.arguments.length === 1) object = unwrap(object.arguments[0]);
+    if (object?.type === 'ArrowFunctionExpression') object = unwrap(object.body);
+    if (object?.type === 'ArrowFunctionExpression' || object?.type === 'FunctionExpression') object = unwrap(object.body);
     if (object?.type === 'BlockStatement') {
       const returns = object.body.filter((n) => n.type === 'ReturnStatement');
-      object = returns.length === 1 ? returns[0].argument : null;
+      object = returns.length === 1 ? unwrap(returns[0].argument) : null;
     }
     if (object?.type !== 'ObjectExpression') throw new Error('Vite config is dynamic; add Feel to its plugins array manually.');
     const plugins = object.properties.find((p) => p.key?.name === 'plugins' || p.key?.value === 'plugins');
-    if (plugins && plugins.value?.type !== 'ArrayExpression') throw new Error('The plugins value is dynamic; add Feel manually.');
-    if (plugins?.value.elements.some((n) => n?.type === 'CallExpression' && n.callee.name === binding)) return code;
-    if (plugins) out.appendLeft(plugins.value.start + 1, `${binding}(${options})${plugins.value.elements.length ? ', ' : ''}`);
+    const pluginArray = plugins && unwrap(plugins.value);
+    if (plugins && pluginArray?.type !== 'ArrayExpression') throw new Error('The plugins value is dynamic; add Feel manually.');
+    if (pluginArray?.elements.some((n) => n?.type === 'CallExpression' && n.callee.name === binding)) return code;
+    if (plugins) out.appendLeft(pluginArray.start + 1, `${binding}(${options})${pluginArray.elements.length ? ', ' : ''}`);
     else out.appendLeft(object.start + 1, `\n  plugins: [${binding}(${options})],`);
   }
   if (!existing) {
     const statement = cjs
       ? framework === 'next' ? `const { withFeel: ${binding} } = require('${source}');` : `const ${binding} = require('${source}').default;`
       : framework === 'next' ? `import { withFeel as ${binding} } from '${source}';` : `import ${binding} from '${source}';`;
-    out.appendLeft(preamble(ast), '\n' + statement + '\n');
+    prepend(statement);
   }
   return out.toString();
 }
@@ -81,7 +104,8 @@ export function firstImport(code, file, source, cjs = false) {
   const node = ast.program.body.find((n) => imported(n, source) || n.type === 'ExpressionStatement' && required(n.expression, source));
   if (node === ast.program.body[0]) return code;
   if (node) out.remove(node.start, node.end);
-  out.appendLeft(preamble(ast), `\n${cjs ? `require('${source}');` : `import '${source}';`}\n`);
+  const start = preamble(ast);
+  out.appendLeft(start, `${start ? '\n' : ''}${cjs ? `require('${source}');` : `import '${source}';`}\n`);
   return out.toString();
 }
 
