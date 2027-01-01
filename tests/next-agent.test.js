@@ -127,13 +127,15 @@ test('an agent that failed to start is tried again on the next request', async (
 });
 
 test('production: 404 unless withFeel set up next dev', async () => {
-  const saved = { env: process.env.NODE_ENV, feel: process.env.__FEEL_NEXT };
+  const FEEL_NEXT_KEY = Symbol.for('@feel-dev/next.config');
+  const saved = { env: process.env.NODE_ENV, feel: process.env.__FEEL_NEXT, globalFeel: globalThis[FEEL_NEXT_KEY] };
   const app = { root: APP, projectRoot: APP }; // enough for a 200 once the gates open
   try {
     assert.equal((await call(createFeelRoute({ ...app, dev: false }), SOURCE)).status, 404);
 
     process.env.NODE_ENV = 'development';
     delete process.env.__FEEL_NEXT;
+    delete globalThis[FEEL_NEXT_KEY];
     assert.equal((await call(createFeelRoute(app), SOURCE)).status, 404, 'no withFeel → nothing');
 
     process.env.NODE_ENV = 'production';
@@ -147,5 +149,7 @@ test('production: 404 unless withFeel set up next dev', async () => {
     else process.env.NODE_ENV = saved.env;
     if (saved.feel === undefined) delete process.env.__FEEL_NEXT;
     else process.env.__FEEL_NEXT = saved.feel;
+    if (saved.globalFeel === undefined) delete globalThis[FEEL_NEXT_KEY];
+    else globalThis[FEEL_NEXT_KEY] = saved.globalFeel;
   }
 });

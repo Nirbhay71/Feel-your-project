@@ -56,7 +56,7 @@ import '@feel-dev/next/client';
 export { GET, POST } from '@feel-dev/next/agent';
 ```
 
-Then `next dev` (Turbopack) or `next dev --webpack`, **hold Alt** and **Alt + right-click**.
+Then `next dev` (Turbopack on 16+, webpack on 15.3+), `next dev --turbopack` (15.3+), or `next dev --webpack` (16+), **hold Alt** and **Alt + right-click**.
 
 ## What it does
 
@@ -78,7 +78,7 @@ The agent route reads your source code, so it answers only when all of these hol
 
 ## Not yet
 
-Data fetched inside Server Components (no browser request to follow), `middleware.ts` / `proxy.ts`, the edge runtime, Next before 16.
+Data fetched inside Server Components (no browser request to follow), `middleware.ts` / `proxy.ts`, the edge runtime, Next before 15.3.
 
 Known limits:
 
@@ -90,5 +90,5 @@ Known limits:
 
 ## Requirements
 
-- Next.js 16+, App Router, React 19
+- Next.js 15.3+, App Router, React 19
 - Node 20.19+

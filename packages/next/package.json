@@ -63,7 +63,7 @@
     "magic-string": "^0.30.0"
   },
   "peerDependencies": {
-    "next": ">=16"
+    "next": ">=15.3"
   },
   "peerDependenciesMeta": {
     "next": {

@@ -6,7 +6,8 @@
 //
 // Env: FEEL_E2E_DATABASE_URL (default postgres://feel@127.0.0.1:5499/feel),
 //      FEEL_E2E_CHROME (default: Playwright's Chromium in /opt/pw-browsers),
-//      FEEL_E2E_DIR (where the copy lives; default <tmp>/feel-next-e2e —
+//      FEEL_E2E_NEXT (optional Next.js version override, e.g. 15.5.18),
+//      FEEL_E2E_DIR (where the copy lives; default <tmp>/feel-next-e2e or feel-next-e2e-<FEEL_E2E_NEXT> —
 //      kept between runs so Next is only installed once).
 //
 // Plain `npm test` picks this file up too and skips it. Nothing heavy is
@@ -15,7 +16,7 @@
 // read, so a run leaves the repository as it was.
 //
 // Three passes, one after another (Next refuses two dev servers in one folder):
-//   1. Turbopack (the default in Next 16)   2. webpack (--webpack)
+//   1. Turbopack (default on 16, --turbopack on 15)   2. webpack (--webpack on 16, default on 15)
 //   3. Turbopack with the database unreachable
 // Each Alt + right-clicks an item and checks the panel:
 //   (a) the <li> has a data-src tag        (b) chain Dashboard → ItemList, at the <ItemList /> line
@@ -45,7 +46,8 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
 const FIXTURE = path.join(REPO, 'tests', 'fixtures', 'next-app');
-const APP = path.resolve(process.env.FEEL_E2E_DIR ?? path.join(os.tmpdir(), 'feel-next-e2e'));
+const NEXT_VERSION = process.env.FEEL_E2E_NEXT ?? null;
+const APP = path.resolve(process.env.FEEL_E2E_DIR ?? path.join(os.tmpdir(), NEXT_VERSION ? `feel-next-e2e-${NEXT_VERSION}` : 'feel-next-e2e'));
 const PACKS = path.join(APP, '.packs');
 const DATABASE_URL = process.env.FEEL_E2E_DATABASE_URL ?? 'postgres://feel@127.0.0.1:5499/feel';
 const UNREACHABLE_DB = 'postgres://feel@127.0.0.1:1/feel';
@@ -78,6 +80,12 @@ function copyFixture() {
   for (const entry of fs.readdirSync(APP)) if (entry !== 'node_modules') fs.rmSync(path.join(APP, entry), { recursive: true, force: true });
   for (const entry of fs.readdirSync(FIXTURE)) {
     if (!NOT_COPIED.has(entry)) fs.cpSync(path.join(FIXTURE, entry), path.join(APP, entry), { recursive: true });
+  }
+  if (NEXT_VERSION) {
+    const pkgPath = path.join(APP, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    pkg.dependencies.next = NEXT_VERSION;
+    fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
   }
 }
 
@@ -374,7 +382,8 @@ async function startNext(bundler, database) {
   // Listens on every interface (next dev's default) so (h) can knock from
   // the LAN address; the URL is read from Next's own "Local:" line.
   const args = [path.join('node_modules', 'next', 'dist', 'bin', 'next'), 'dev', '-H', '0.0.0.0', '-p', String(await freePort())];
-  if (bundler === 'webpack') args.push('--webpack');
+  if (bundler === 'turbopack' && installedNextMajor() === 15) args.push('--turbopack');
+  if (bundler === 'webpack' && installedNextMajor() !== 15) args.push('--webpack');
   const child = spawn(process.execPath, args, {
     cwd: APP,
     detached: process.platform !== 'win32', // own process group, so stop() gets its workers too
@@ -414,6 +423,11 @@ async function startNext(bundler, database) {
   const port = Number(output.match(/Local:\s+https?:\/\/[^\s:]+:(\d+)/)?.[1]);
   assert.ok(port, `port in next dev's output:\n${output}`);
   return { url: `http://localhost:${port}`, port, output: () => output, stop };
+}
+
+function installedNextMajor() {
+  const pkg = JSON.parse(fs.readFileSync(path.join(APP, 'node_modules', 'next', 'package.json'), 'utf8'));
+  return Number(String(pkg.version).split('.')[0]);
 }
 
 function freePort() {

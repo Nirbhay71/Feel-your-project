@@ -24,6 +24,7 @@
 import { currentPeer, peerAllowed, ownOrigin } from './peer.js';
 
 const LOOPBACK = /^(?:(?:[a-z0-9-]+\.)*localhost|127\.0\.0\.1|\[::1\])$/i;
+const FEEL_NEXT_KEY = Symbol.for('@feel-dev/next.config');
 
 // options (all optional — withFeel passes them through process.env.__FEEL_NEXT):
 //   dev:              force development mode on/off (tests)
@@ -40,7 +41,7 @@ export function createFeelRoute(options = {}) {
 
   async function serve(request, context) {
     const settings = { ...readEnv(), ...options };
-    if (!(settings.dev ?? (process.env.NODE_ENV === 'development' && !!process.env.__FEEL_NEXT))) return json(404, { error: 'Not found' });
+    if (!(settings.dev ?? (process.env.NODE_ENV === 'development' && !!readSettings()))) return json(404, { error: 'Not found' });
 
     const peer = currentPeer();
     if (!peerAllowed(peer, settings.allowedAddresses)) return json(403, { error: peerError(peer) });
@@ -95,9 +96,13 @@ async function loadHandler(settings) {
   });
 }
 
+function readSettings() {
+  return globalThis[FEEL_NEXT_KEY] ?? process.env.__FEEL_NEXT;
+}
+
 function readEnv() {
   try {
-    return JSON.parse(process.env.__FEEL_NEXT ?? '{}');
+    return JSON.parse(readSettings() ?? '{}');
   } catch {
     return {};
   }
