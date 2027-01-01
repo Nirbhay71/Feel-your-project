@@ -3,6 +3,8 @@
 // SWR, axios instance) and a CommonJS fixture shaped like a typical Express app.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { possibleCalls } from '../packages/agent/src/static.js';
@@ -139,4 +141,42 @@ test('mysql: CALL and (SELECT …) count as SQL; bus.execute(\'delete-user\') do
   assert.ok(sqlOf('/api/lookup').includes('CALL refresh_stats(?)'));
   assert.ok(sqlOf('/api/lookup').includes('(SELECT id FROM archived_orders) UNION (SELECT id FROM orders)'));
   assert.deepEqual(sqlOf('/api/users'), ['SELECT * FROM users']);
+});
+
+test('sqlite: db.prepare(), db.exec(), and module-level prepared statements', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-sqlite-static-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'client', 'src'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'server'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'client', 'src', 'Notes.jsx'),
+    [
+      'export function Notes() {',
+      "  fetch('/api/notes');",
+      "  fetch('/api/notes/clear', { method: 'POST' });",
+      '  return null;',
+      '}',
+    ].join('\n'),
+  );
+  fs.writeFileSync(
+    path.join(dir, 'server', 'app.js'),
+    [
+      "import express from 'express';",
+      'const app = express();',
+      "const listNotes = db.prepare('SELECT id, title FROM notes');",
+      "app.get('/api/notes', (req, res) => {",
+      '  const ignored = helper.prepare(\'not-sql\');',
+      '  res.json(listNotes.all(ignored));',
+      '});',
+      "app.post('/api/notes/clear', (req, res) => {",
+      "  db.prepare('INSERT OR IGNORE INTO audit_logs (msg) VALUES (@msg)').run({ msg: 'clear' });",
+      "  db.exec('DELETE FROM notes');",
+      '  res.end();',
+      '});',
+    ].join('\n'),
+  );
+  assert.deepEqual(await callsOf(dir, path.join(dir, 'client'), 'src/Notes.jsx', 'Notes'), [
+    { call: 'GET /api/notes', route: 'GET /api/notes', handler: null, tables: ['notes'] },
+    { call: 'POST /api/notes/clear', route: 'POST /api/notes/clear', handler: null, tables: ['audit_logs✎', 'notes✎'] },
+  ]);
 });
