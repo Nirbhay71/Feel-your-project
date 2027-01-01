@@ -29,7 +29,7 @@ test('maps supported HTTP methods to Supabase operations', () => {
 
 test('excludes PostgREST modifiers from filters', () => {
   const request = parseSupabaseRequest(
-    'https://project.supabase.co/rest/v1/users?select=id&name=eq.Ada&order=name.asc&limit=10&offset=5',
+    'https://project.supabase.co/rest/v1/users?select=id&name=eq.Ada&order=name.asc&limit=10&offset=5&columns=name',
     'GET',
   );
   assert.deepEqual(request?.filters, [{ name: 'name', value: 'eq.Ada' }]);

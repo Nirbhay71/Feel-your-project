@@ -31,7 +31,7 @@ export function parseSupabaseRequest(url, method) {
 
   const params = [...parsed.searchParams.entries()];
   const columns = parsed.searchParams.get('select')?.split(',').filter(Boolean) ?? [];
-  const modifiers = new Set(['select', 'order', 'limit', 'offset', 'on_conflict']);
+  const modifiers = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
   const filters = params.filter(([name]) => !modifiers.has(name)).map(([name, value]) => ({ name, value }));
 
   return {

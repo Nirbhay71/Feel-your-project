@@ -57,7 +57,16 @@ async function contextCallback(hookTarget, property) {
   if (providers.length !== 1) return null;
   const attr = providers[0].get('attributes').find((p) => p.isJSXAttribute() && p.node.name.name === 'value');
   if (!attr?.get('value').isJSXExpressionContainer()) return null;
-  const value = valueOf(attr.get('value.expression'));
+  let value = valueOf(attr.get('value.expression'));
+  if (reactCall(value, 'useMemo')) {
+    const factory = value.get('arguments.0');
+    if (factory?.isArrowFunctionExpression() && !factory.get('body').isBlockStatement()) value = valueOf(factory.get('body'));
+    else if (factory?.isFunction()) {
+      const returns = [];
+      factory.traverse({ ReturnStatement(p) { if (p.getFunctionParent() === factory && p.node.argument) returns.push(p.get('argument')); } });
+      if (returns.length === 1) value = valueOf(returns[0]);
+    }
+  }
   if (!value.isObjectExpression()) return null;
   const prop = value.get('properties').find((p) => !p.node.computed && (p.node.key?.name ?? p.node.key?.value) === property);
   if (!prop?.isObjectProperty()) return null;

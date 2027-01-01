@@ -59,7 +59,8 @@ function follow(value, site, hops) {
   if (typeof value.then === 'function') {
     if (value instanceof Promise) return value; // already running — the line was on the stack
     sites.set(value, site);
-    patchThen(value);
+    patchSiteMethod(value, 'then');
+    patchSiteMethod(value, 'execute');
     return value;
   }
   if (hops >= MAX_HOPS) return value;
@@ -72,16 +73,16 @@ function follow(value, site, hops) {
   });
 }
 
-// Drizzle copies then() onto each builder class (mixins), so patch the
-// prototype that actually owns it, the first time we meet one.
-function patchThen(query) {
+// Drizzle copies then()/execute() onto each builder class (mixins), so patch
+// the prototype that actually owns it, the first time we meet one.
+function patchSiteMethod(query, name) {
   let proto = Object.getPrototypeOf(query);
-  while (proto && !Object.hasOwn(proto, 'then')) proto = Object.getPrototypeOf(proto);
-  if (!proto || proto.then.__feel) return;
-  const then = proto.then;
-  proto.then = function (onFulfilled, onRejected) {
+  while (proto && !Object.hasOwn(proto, name)) proto = Object.getPrototypeOf(proto);
+  if (!proto || typeof proto[name] !== 'function' || proto[name].__feel) return;
+  const original = proto[name];
+  proto[name] = function (...args) {
     const site = sites.get(this);
-    return site ? siteStore.run(site, () => then.call(this, onFulfilled, onRejected)) : then.call(this, onFulfilled, onRejected);
+    return site ? siteStore.run(site, () => original.apply(this, args)) : original.apply(this, args);
   };
-  proto.then.__feel = true;
+  proto[name].__feel = true;
 }

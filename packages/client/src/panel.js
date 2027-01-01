@@ -137,7 +137,7 @@ shadow.innerHTML = `
     .line.in { background: rgb(255 255 255 / 0.04); }
     .line.hl { background: rgb(229 72 77 / 0.25); box-shadow: inset 3px 0 #e5484d; }
   </style>
-  <div class="panel">
+  <div class="panel" role="dialog" aria-modal="false" aria-label="Feel inspector">
     <header>
       <div class="title"><b></b><code></code></div>
       <button class="open-editor" title="Open this line in your editor">Open in editor ↗</button>

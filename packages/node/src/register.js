@@ -8,7 +8,7 @@
 import { createRequire } from 'node:module';
 import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentBetterSqlite3, instrumentLibsql, instrumentDrizzle } from './index.js';
 
-const DIALECTS = ['pg-core', 'mysql-core', 'sqlite-core'];
+const DIALECTS = ['pg-core', 'mysql-core', 'sqlite-core', 'singlestore-core'];
 const LIBSQL = ['sqlite3', 'http', 'ws'].map((name) => `@libsql/client/${name}`);
 
 if (process.env.NODE_ENV !== 'production') {

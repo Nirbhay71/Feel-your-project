@@ -35,9 +35,21 @@ export function nextMajor(project) {
 
 export function serverEntry(project) {
   const candidates = [];
+  const VALUE_FLAGS = new Set(['-r', '--require', '--import', '--loader', '--experimental-loader', '--env-file', '--env-file-if-exists', '--tsconfig', '--watch-path']);
   for (const script of [project.pkg.scripts?.start, project.pkg.scripts?.dev]) {
-    if (script && /^(?:node|nodemon|tsx|ts-node)\s/.test(script)) {
-      candidates.push(script.match(/(?:^|\s)([\w./-]+\.(?:[cm]?js|ts))(?:\s|$)/)?.[1]);
+    if (!script || !/^(?:node|nodemon|tsx|ts-node)\s/.test(script)) continue;
+    const tokens = script.trim().split(/\s+/).slice(1);
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (VALUE_FLAGS.has(tok)) {
+        i++; // skip the flag's value (e.g. --import ./preload.js)
+        continue;
+      }
+      if (tok.startsWith('-')) continue;
+      if (/^[\w./-]+\.(?:[cm]?js|ts)$/.test(tok)) {
+        candidates.push(tok);
+        break;
+      }
     }
   }
   candidates.push(project.pkg.main);

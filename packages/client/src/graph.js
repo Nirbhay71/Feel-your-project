@@ -331,8 +331,17 @@ export function renderGraph(model, { onSelect, activeKey }) {
     );
     Object.assign(div.style, { left: `${n.x}px`, top: `${n.y}px`, width: `${W}px`, height: `${H}px` });
     div.dataset.key = n.key;
-    if (n.action) div.onclick = () => onSelect(n);
-    else div.classList.add('static');
+    if (n.action) {
+      div.setAttribute('role', 'button');
+      div.tabIndex = 0;
+      div.onclick = () => onSelect(n);
+      div.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(n);
+        }
+      };
+    } else div.classList.add('static');
 
     div.onmouseenter = () => {
       const near = neighbours.get(n.key);
@@ -381,7 +390,7 @@ export const GRAPH_CSS = `
     border-radius: 8px; cursor: pointer; transition: opacity .15s, border-color .15s;
   }
   .gnode.static { cursor: default; }
-  .gnode:hover, .gnode.active { border-color: var(--c); background: #363e46; }
+  .gnode:hover, .gnode.active, .gnode:focus-visible { border-color: var(--c); background: #363e46; outline: none; }
   .gnode .k { font-size: 10px; line-height: 13px; color: #959da5; text-transform: uppercase; letter-spacing: .04em; }
   .gnode .l, .gnode .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gnode .l { font: 12px/16px ui-monospace, monospace; color: #e1e4e8; }

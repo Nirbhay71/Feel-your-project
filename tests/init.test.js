@@ -154,3 +154,15 @@ test('legacy integrations require manual migration', () => {
   assert.throws(() => configEdit("import feel from '@feel/vite-plugin'; export default { plugins: [feel()] };", 'vite.config.js', 'vite'), /Legacy/);
   assert.throws(() => firstImport("require('@feel/node/register');", 'server.cjs', '@feel-dev/node/register', true), /Legacy/);
 });
+
+test('serverEntry skips flag values like --import preload scripts', async (t) => {
+  const { serverEntry } = await import('../packages/init/src/detect.js');
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.root, 'preload.js'), '');
+  fs.writeFileSync(path.join(f.root, 'server.js'), '');
+  const entry = serverEntry({
+    dir: f.root,
+    pkg: { scripts: { dev: 'node --import ./preload.js --watch server.js' } },
+  });
+  assert.equal(entry, path.join(f.root, 'server.js'));
+});
