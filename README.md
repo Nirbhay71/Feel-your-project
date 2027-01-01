@@ -120,7 +120,7 @@ Full guide: [packages/next/README.md](packages/next/README.md).
 | Data fetching | `fetch`, axios, `axios.create` instances (incl. interceptors), wrapper functions, custom hooks, API objects (`userApi.getAll()`), React Query, SWR |
 | Supabase | Hosted `*.supabase.co`, local CLI (`:54321`), and configurable custom hosts: `/rest/v1/<table>` (operations, columns, filters) and `/rest/v1/rpc/<fn>` calls in List and Graph; table details with a connection to the same Postgres database |
 | Imports | relative, Vite `resolve.alias`, tsconfig/jsconfig `paths` + `baseUrl`, `package.json` `"imports"` |
-| Backend | Express 4 and 5 — ES modules or CommonJS, routers, `app.use` mounts, controllers; Next.js Route Handlers (`app/**/route.ts`) and Pages Router API routes (`pages/api/**`) |
+| Backend | Express 4 and 5 — ES modules or CommonJS, routers, `app.use` mounts, controllers; Next.js Route Handlers (`app/**/route.ts`), Server Actions (`'use server'`) and Pages Router API routes (`pages/api/**`) |
 | Database | Postgres: queries per request, tables, structure, defaults, indexes, change history — through `pg`, **Prisma** (7, or 6 with `@prisma/adapter-pg`) or **Drizzle** (`drizzle-orm/node-postgres`) |
 | | **MySQL / MariaDB**: queries per request, tables, structure, defaults, indexes, timing and the line in your code — through `mysql2` (callbacks or `mysql2/promise`, pools, `getConnection`, transactions, prepared statements) or **Drizzle** (`drizzle-orm/mysql2`) |
 | | **SQLite**: queries per request, read-only table view (`file:` / `sqlite:` URLs with `better-sqlite3`), static `db.prepare()` / `db.exec()` detection, timing, rows and the line in your code — through `better-sqlite3` (`.all()`, `.get()`, `.run()`, `.iterate()`, `db.exec()`, transactions), `@libsql/client`, or **Drizzle** (`drizzle-orm/better-sqlite3`, `drizzle-orm/libsql`) |
@@ -133,7 +133,7 @@ Full guide: [packages/next/README.md](packages/next/README.md).
 - **MySQL change history** — the table view shows columns, keys and foreign keys, but recording changes is Postgres only
 - **Other MySQL paths**: the `mysql` and `mariadb` drivers, and Prisma on MySQL; `PoolCluster` is best effort (a query's line may be missing)
 - **SQLite change history**, and other SQLite drivers (`node:sqlite`, `sqlite3`, `bun:sqlite`)
-- **Next.js beyond Route Handlers**: Server Actions, data fetched inside Server Components, `middleware.ts` / `proxy.ts`, the edge runtime, `output: 'export'`, and Next before 16 (Server Components still get their DOM tags; a Server Component that renders a client one isn't in its chain)
+- **Next.js beyond Route Handlers and Server Actions**: data fetched inside Server Components, `middleware.ts` / `proxy.ts`, the edge runtime, `output: 'export'`, and Next before 16 (Server Components still get their DOM tags; a Server Component that renders a client one isn't in its chain)
 - Create React App, Vue, Svelte — Feel needs React on Vite or Next.js today
 - **Supabase static detection**: static `.from()` / `.rpc()` analysis without runtime requests
 - React 18 and older show a simpler, DOM-based component chain
@@ -145,10 +145,10 @@ Want one of these? See [CONTRIBUTING.md](CONTRIBUTING.md) — PRs very welcome.
 | Package | Runs in | Does |
 |---|---|---|
 | [`@feel-dev/vite-plugin`](packages/vite-plugin) | Vite | tags every JSX element with its file:line, tags components, injects the client |
-| [`@feel-dev/next`](packages/next) | Next.js | the same for Next (a loader for Turbopack and webpack), wraps route handlers, serves the agent from a route |
+| [`@feel-dev/next`](packages/next) | Next.js | the same for Next (a loader for Turbopack and webpack), wraps route handlers and Server Actions, serves the agent from a route |
 | [`@feel-dev/client`](packages/client) | browser | Alt + right-click, React fiber chain, captures fetch/XHR/axios with stack traces, the panel |
 | [`@feel-dev/agent`](packages/agent) | Vite / Next dev server | maps stacks through sourcemaps, builds the call graph, static analysis, reads Postgres / MySQL |
-| [`@feel-dev/node`](packages/node) | your backend | reports the Express route or Next route handler, the handler and SQL of each request (raw `pg`/`mysql2`/`better-sqlite3`/`@libsql/client`, Prisma, Drizzle) in a response header |
+| [`@feel-dev/node`](packages/node) | your backend | reports the Express route, Next route handler or Server Action, the handler and SQL of each request (raw `pg`/`mysql2`/`better-sqlite3`/`@libsql/client`, Prisma, Drizzle) in a response header |
 
 ## Try the demo
 

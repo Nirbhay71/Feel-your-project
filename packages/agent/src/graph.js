@@ -45,7 +45,8 @@ export async function reachableFunctions(abs, name, display) {
 // rebuilt (shortest path, since it's breadth-first).
 // `fn` can be any function path, including an inline one like
 // router.get('/x', (req, res) => …).
-export async function collectFunctions(file, fn, maxDepth = MAX_DEPTH) {
+// stopAt(node): don't follow what this function references.
+export async function collectFunctions(file, fn, { maxDepth = MAX_DEPTH, stopAt } = {}) {
   const root = { file, fn, name: functionName(fn) ?? '(inline)', parent: null };
   const nodes = [root];
   const seen = new Set([`${file}#${root.name}`]);
@@ -53,7 +54,7 @@ export async function collectFunctions(file, fn, maxDepth = MAX_DEPTH) {
 
   while (queue.length) {
     const [node, depth] = queue.shift();
-    if (depth === 0) continue;
+    if (depth === 0 || stopAt?.(node)) continue;
     for (const t of [...referencedFunctions(node.fn, node.file), ...await contextFunctions(node.fn, node.file)]) {
       const loaded = await loadFile(t.file).catch(() => null);
       const target = t.fn ?? (loaded?.ast && findTopLevelFunction(loaded.ast, t.name));

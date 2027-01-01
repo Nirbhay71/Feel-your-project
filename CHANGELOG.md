@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Server Actions in Next.js**: a request that runs a `'use server'` function
+  shows the action with its file and line, its SQL and its tables, under the
+  component whose form sent it or that refers to the action. Actions that
+  haven't run yet show as possible calls.
+
 ## 0.3.1 — 2027-01-01
 
 - **`@feel-dev/init`**: normalize `bin` path (`bin/feel-init.js`) and enforce LF

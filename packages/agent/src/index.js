@@ -31,7 +31,7 @@ import { possibleCalls } from './static.js';
 import { setViteAliases } from './resolve.js';
 import { diagnose } from './diagnostics.js';
 
-export { parseCode, traverse, findComponent, functionName, findTopLevelFunction, boundNames } from './ast.js';
+export { parseCode, traverse, findComponent, functionName, findTopLevelFunction, boundNames, isServerFile, isServerFunction } from './ast.js';
 export { resolveImport } from './resolve.js';
 export { tagJsx } from './transform.js';
 export { nextRouteInfo } from './next-routes.js';

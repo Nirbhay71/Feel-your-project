@@ -25,9 +25,12 @@
 //   (f) possible call POST /api/items/* → app/api/items/[id]/route.ts
 //   (g) no hydration mismatch in the console
 // and (h) the agent refuses another machine, even with Host: localhost.
-// Passes 1 and 2 then edit route.ts and lib/api.js while the page is open
+// Passes 1 and 2 then run three Server Actions and check (j) each shows under
+// its component, with its file:line, its SQL and its table: one a form got as a
+// prop, one called in onClick, one written inside a Server Component.
+// After that they edit route.ts and lib/api.js while the page is open
 // and check (i) the SQL call site and the browser frames follow the edit.
-// Pass 3 checks everything but (e) and (i).
+// Pass 3 checks everything but (e), (i) and (j).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,6 +123,14 @@ function expectedLines() {
     handler: lineOf('app/api/items/route.ts', 'export async function GET'),
     query: lineOf('app/api/items/route.ts', 'pool.query('),
     postHandler: lineOf('app/api/items/[id]/route.ts', 'export async function POST'),
+    addForm: lineOf('components/AddItem.jsx', '<form'),
+    addItem: lineOf('app/actions.js', 'export async function addItem'),
+    insert: lineOf('app/actions.js', 'INSERT INTO items'),
+    removeItem: lineOf('app/actions.js', 'export async function removeItem'),
+    delete: lineOf('app/actions.js', 'DELETE FROM items'),
+    touchForm: lineOf('app/page.js', '<form'),
+    touch: lineOf('app/page.js', 'action={async'),
+    update: lineOf('app/page.js', 'UPDATE items'),
   };
 }
 
@@ -193,6 +204,7 @@ async function runPass({ bundler, database, expected, dbDown = false }) {
     const hydration = consoleErrors.filter((m) => /hydrat/i.test(m));
     assert.deepEqual(hydration, [], '(g) no hydration mismatch');
 
+    if (!dbDown) await serverActionStep({ page, expected, bundler });
     if (!dbDown) await hotReloadStep({ page, server, expected, bundler });
   } catch (err) {
     err.message += `\n--- next dev output (${bundler}) ---\n${server.output().slice(-4000)}`;
@@ -201,6 +213,32 @@ async function runPass({ bundler, database, expected, dbDown = false }) {
     restoreEdits();
     await browser?.close();
     await server.stop();
+  }
+}
+
+// (j) Press each button, then look at its form: the action, the SQL it ran and
+// from where, and the component's own place in front of it.
+async function serverActionStep({ page, expected, bundler }) {
+  const open = async (form, ready) => {
+    await page.locator(form).click({ button: 'right', modifiers: ['Alt'], position: { x: 1, y: 1 } });
+    return waitForPanel(page, ready);
+  };
+  // Nothing ran yet: removeItem is a possible call of the component that uses it.
+  const before = await open('form.add', (p) => p.chain.at(-1).name === 'AddItem' && p.possible.length);
+  assert.ok(before.possible.some((p) => p.head.includes('removeItem') && p.handlers.some((h) => slash(h).endsWith(`app/actions.js:${expected.removeItem}`))), `(j) ${bundler}: possible action: ${JSON.stringify(before.possible)}`);
+
+  for (const { button, form, action, file, line, sql, at, from } of [
+    { button: 'Add', form: 'form.add', action: 'addItem', file: 'app/actions.js', line: expected.addItem, sql: 'INSERT INTO items', at: expected.insert, from: `components/AddItem.jsx:${expected.addForm}` },
+    { button: 'Remove', form: 'form.add', action: 'removeItem', file: 'app/actions.js', line: expected.removeItem, sql: 'DELETE FROM items', at: expected.delete },
+    { button: 'Touch', form: 'form.touch', action: 'inline action', file: 'app/page.js', line: expected.touch, sql: 'UPDATE items', at: expected.update, from: `app/page.js:${expected.touchForm}` },
+  ]) {
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const ran = (p) => p.requests.find((r) => r.database.some((d) => d.sql.includes(sql)));
+    const req = ran(await open(form, ran));
+    const where = `(j) ${bundler}, ${action}: ${JSON.stringify(req)}`;
+    assert.ok(req.backend.some((b) => slash(b.title).endsWith(`${file}:${line}`)), where);
+    assert.ok(req.database.some((d) => slash(d.site).endsWith(`${file}:${at}`) && d.tables.includes('items')), where);
+    assert.ok(from ? req.frontend.some((f) => f.title === from) : req.frontend.some((f) => f.text === 'AddItem'), where);
   }
 }
 

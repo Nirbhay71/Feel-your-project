@@ -499,9 +499,9 @@ async function renderFlow() {
   // Group identical calls (same method + url + call path) and keep the latest.
   const groups = new Map();
   for (const req of getRequests()) {
-    const owned = ownedFrames(req, entry, reach);
+    const owned = ownedFrames(req, entry, reach) ?? actionFrames(req, possible);
     if (!owned || !matchesStatic(req, owned, possible)) continue;
-    const key = `${req.method} ${req.url} ${req.frames.map((f) => `${f.file}:${f.line}`).join()}`;
+    const key = `${callOf(req)} ${req.frames.map((f) => `${f.file}:${f.line}`).join()}`;
     const prev = groups.get(key);
     groups.set(key, { req, owned, count: (prev?.count ?? 0) + 1 });
   }
@@ -528,7 +528,7 @@ async function renderFlow() {
     if (renderFlow.token !== token || !current) return;
   } else {
     if (!filteredGroups.length) content.push(el('div', { className: 'empty', textContent: query.trim() ? `No seen calls match "${query.trim()}".` : 'No API calls seen yet.' }));
-    for (const { req, count } of filteredGroups) content.push(renderRequest(req, count));
+    for (const { req, count, owned } of filteredGroups) content.push(renderRequest(req, count, owned));
     if (unseen.length) {
       content.push(
         el(
@@ -553,10 +553,21 @@ async function renderFlow() {
   current.applyZoom?.();
 }
 
+// What a request calls. Every Server Action of a page has the page's URL.
+function callOf(req) {
+  const action = req.backend?.method === 'ACTION' && req.backend.handlers[0];
+  return `${req.method} ${req.url}${action ? ` ${action.file}:${action.line}` : ''}`;
+}
+
 // Is this runtime request the same call as a static one?
 // Same method, and the same backend route (or, without backend info, a URL
 // that fits the static pattern — "*" matches one path segment).
+// A Server Action is the same function: its URL is the page's.
 function sameCall(req, call) {
+  if (req.backend?.method === 'ACTION' || call.method === 'ACTION') {
+    const ran = req.backend?.handlers[0];
+    return req.backend?.method === call.method && ran.file === call.route.file && ran.line === call.route.line;
+  }
   if (req.method !== call.method) return false;
   const trim = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
   if (req.backend && call.route) return trim(req.backend.path) === trim(call.route.path);
@@ -792,6 +803,15 @@ function ownedFrames(req, entry, reach) {
   return owned;
 }
 
+// A Server Action that no form sent (onClick={() => addItem(…)}) has none of
+// your code on the stack: it's ours when this component refers to the action.
+// The way to it is then the static one, innermost first like a stack.
+function actionFrames(req, possible) {
+  if (req.backend?.method !== 'ACTION' || !req.frames || req.frames.some((f) => f.component)) return null;
+  const call = possible.find((c) => sameCall(req, c));
+  return call ? [...call.chain].reverse() : null;
+}
+
 // A shared function (an SWR `fetcher`, a generic `request()` helper) is
 // referenced by many components, so "reachable + directly referenced" alone
 // would give every one of them every request through it. When the static
@@ -804,7 +824,9 @@ function matchesStatic(req, owned, possible) {
   return !related.length || related.some((c) => sameCall(req, c));
 }
 
-function renderRequest(req, count) {
+// owned: shown when the stack holds none of your code (see actionFrames).
+function renderRequest(req, count, owned = []) {
+  const frames = req.frames.length ? req.frames : owned;
   const ok = req.status >= 200 && req.status < 400;
   const head = el(
     'div',
@@ -818,12 +840,12 @@ function renderRequest(req, count) {
   // Frontend: the stack, outermost first — e.g. useApi → fetchSales → getJson.
   // A library that called your code (React Query, SWR, …) shows as "⇢ lib ⇢".
   const frontend = el('div', { className: 'hop' }, el('span', { className: 'tag', textContent: 'Frontend' }));
-  [...req.frames].reverse().forEach((f, i) => {
+  [...frames].reverse().forEach((f, i) => {
     if (f.lib) {
       frontend.append(el('span', { className: 'lib', textContent: `⇢ ${f.lib} ⇢`, title: `${f.lib} called your code` }));
       return;
     }
-    if (i > 0 && !req.frames[req.frames.length - i]?.lib) frontend.append(el('span', { className: 'muted', textContent: '→' }));
+    if (i > 0 && !frames[frames.length - i]?.lib) frontend.append(el('span', { className: 'muted', textContent: '→' }));
     frontend.append(
       el('button', {
         className: 'fe',

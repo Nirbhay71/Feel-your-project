@@ -55,6 +55,23 @@ export function wrapPagesHandler(fn, info) {
   return wrapped;
 }
 
+// Server Action: runs in its request's context like a handler does. It has
+// no Response of its own, so the header goes on `res`, the Node response to the
+// request it answers (@feel-dev/next's peer.js knows it). The method is ACTION
+// and the path its name: the URL is the page's and says nothing.
+//
+// Only the action the browser asked for (Next-Action) is recorded. A page that
+// calls one while it renders, an action inside another, and a form sent
+// without JavaScript (a page load) just run.
+export function runServerAction(res, info, fn) {
+  if (!res?.req?.headers['next-action'] || res.headersSent || recorded.has(res)) return fn();
+  recorded.add(res);
+  const ctx = newContext('ACTION', { ...info, path: info.name ?? 'inline action' });
+  hookHeaders(res, ctx);
+  return als.run(ctx, fn);
+}
+const recorded = new WeakSet(); // responses whose action is known
+
 // Add the header to a Response. Some responses have read-only headers
 // (Response.redirect(), a fetch() passed straight through); those get copied
 // into a new Response with the same body, status and headers. Anything that

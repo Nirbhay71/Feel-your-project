@@ -9,7 +9,7 @@
 // Esc, the panel's ✕, or a normal click on the page clears the selection.
 
 // First: start recording API calls before the app makes any.
-import { getRequests } from './network.js';
+import { getRequests, formSubmitted } from './network.js';
 import { showPanel, hidePanel, isInPanel } from './panel.js';
 import { buildFiberChain } from './fiber.js';
 
@@ -133,6 +133,16 @@ function clear() {
 
 // --- Event listeners ------------------------------------------------------
 // All use capture: true so we see events before the app can stop them.
+
+// A form (or its button with a formAction) whose action may be a Server Action.
+window.addEventListener(
+  'submit',
+  (e) => {
+    const el = e.submitter?.hasAttribute('formaction') ? e.submitter : e.target;
+    formSubmitted(parseSrc(el.getAttribute(ATTR)));
+  },
+  true,
+);
 
 // Alt + hover → preview outline.
 window.addEventListener(

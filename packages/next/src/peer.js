@@ -7,8 +7,9 @@
 //
 // A route handler never sees the socket, only a Request. So withFeel has
 // every request to this process's HTTP servers handled inside an
-// AsyncLocalStorage that holds its socket's addresses; AsyncLocalStorage
-// follows the request through all of Next's awaits into the route handler.
+// AsyncLocalStorage that holds its socket's addresses (and its response, for
+// Server Actions); AsyncLocalStorage follows the request through all of Next's
+// awaits into the route handler.
 //
 // The store lives on globalThis: next.config (which calls withFeel) and the
 // agent route are loaded by different module systems, and may well get two
@@ -34,7 +35,7 @@ export function trackPeers() {
     const emit = Server.prototype.emit;
     Server.prototype.emit = function (event, req, ...rest) {
       if (event !== 'request' || !req?.socket) return emit.call(this, event, req, ...rest);
-      return s.als.run(peerOf(req.socket), () => emit.call(this, event, req, ...rest));
+      return s.als.run({ peer: peerOf(req.socket), res: rest[0] }, () => emit.call(this, event, req, ...rest));
     };
   }
 }
@@ -51,12 +52,18 @@ function peerOf(socket) {
 // The peer of the request being handled now, or null when it isn't known
 // (withFeel didn't run in this process).
 export function currentPeer() {
-  return globalThis[KEY]?.als.getStore() ?? null;
+  return globalThis[KEY]?.als.getStore()?.peer ?? null;
+}
+
+// The Node response to that request: a Server Action has no other way to put
+// a header on its answer (see runtime.js).
+export function currentResponse() {
+  return globalThis[KEY]?.als.getStore()?.res ?? null;
 }
 
 // For tests: run fn as if a request from `peer` were being handled.
 export function runAsPeer(peer, fn) {
-  return state().als.run(peer, fn);
+  return state().als.run({ peer }, fn);
 }
 
 // 127.0.0.0/8, ::1, and IPv4 loopback seen through an IPv6 socket.
