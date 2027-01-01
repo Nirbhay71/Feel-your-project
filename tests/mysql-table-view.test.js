@@ -153,6 +153,7 @@ test('mysql: table view on a real server', { skip: !SERVER_URL && 'set FEEL_MYSQ
       { from_table: 'line_notes', from_column: 'o', to_column: 'order_id' },
       { from_table: 'line_notes', from_column: 'l', to_column: 'line' },
     ]);
+    assert.deepEqual(lines.indexes[0], { name: 'PRIMARY', unique: true, primary: true, columns: ['order_id', 'line'] });
   });
 
   await t.test('a key into another database names that database and opens it', async () => {

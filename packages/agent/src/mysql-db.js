@@ -80,7 +80,7 @@ export function createMysqlDb(connectionString) {
     }
     if (!name) return null;
 
-    const [columns, primaryKey, foreignKeys, count] = await Promise.all([
+    const [columns, primaryKey, foreignKeys, indexRows, count] = await Promise.all([
       select(
         `SELECT COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable, COLUMN_DEFAULT AS default_value
          FROM information_schema.COLUMNS
@@ -106,8 +106,28 @@ export function createMysqlDb(connectionString) {
          ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION`,
         [targetDb],
       ),
+      select(
+        `SELECT INDEX_NAME AS name, NON_UNIQUE AS non_unique, COLUMN_NAME AS column_name
+         FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME IS NOT NULL
+         ORDER BY INDEX_NAME, SEQ_IN_INDEX`,
+        [targetDb, name],
+      ),
       select(`SELECT COUNT(*) AS n FROM ${quoteIdent(targetDb)}.${quoteIdent(name)}`),
     ]);
+
+    const indexMap = new Map();
+    for (const row of indexRows) {
+      const idx = indexMap.get(row.name) ?? {
+        name: row.name,
+        unique: Number(row.non_unique) === 0,
+        primary: row.name === 'PRIMARY',
+        columns: [],
+      };
+      idx.columns.push(row.column_name);
+      indexMap.set(row.name, idx);
+    }
+    const indexes = [...indexMap.values()].sort((a, b) => Number(b.primary) - Number(a.primary) || Number(b.unique) - Number(a.unique) || a.name.localeCompare(b.name));
 
     const local = (f) => same(f.to_db, targetDb);
     const isMariaDb = /mariadb/i.test(server.version);
@@ -132,6 +152,7 @@ export function createMysqlDb(connectionString) {
       referencedBy: foreignKeys
         .filter((f) => local(f) && same(f.to_table, name) && !same(f.from_table, name))
         .map(({ from_table, from_column, to_column }) => ({ from_table, from_column, to_column })),
+      indexes,
       auditSupported: false,
       audit: false,
       changes: [],

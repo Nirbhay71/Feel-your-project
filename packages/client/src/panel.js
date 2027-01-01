@@ -737,7 +737,7 @@ function renderTable(t) {
   // Structure
   view.append(el('h4', { textContent: 'STRUCTURE' }));
   const grid = el('table', { className: 'cols' });
-  grid.append(el('tr', {}, ...['Column', 'Type', 'Null', 'Key'].map((h) => el('th', { textContent: h }))));
+  grid.append(el('tr', {}, ...['Column', 'Type', 'Null', 'Default', 'Key'].map((h) => el('th', { textContent: h }))));
   for (const c of t.columns) {
     const key = el('td');
     if (t.primaryKey.includes(c.name)) key.append(el('span', { className: 'pk', textContent: 'PK' }));
@@ -750,6 +750,7 @@ function renderTable(t) {
         el('td', { className: 'mono', textContent: c.name }),
         el('td', { className: 'muted', textContent: c.type }),
         el('td', { className: 'muted', textContent: c.nullable ? 'yes' : '' }),
+        el('td', { className: 'mono muted', textContent: c.default == null ? '' : String(c.default) }),
         key,
       ),
     );
@@ -767,6 +768,24 @@ function renderTable(t) {
   }
   if (!t.references.length && !t.referencedBy.length) rel.append(el('div', { className: 'muted', textContent: 'No foreign keys.' }));
   view.append(rel);
+
+  // Indexes
+  if (Array.isArray(t.indexes)) {
+    view.append(el('h4', { textContent: 'INDEXES' }));
+    const idxBox = el('div', { className: 'relations' });
+    if (!t.indexes.length) idxBox.append(el('div', { className: 'muted', textContent: 'No indexes.' }));
+    for (const idx of t.indexes) {
+      const row = el('div', {});
+      if (idx.primary) row.append(el('span', { className: 'pk', textContent: 'PK' }));
+      else if (idx.unique) row.append(el('span', { className: 'pk', textContent: 'UNIQUE' }));
+      row.append(
+        el('span', { className: 'mono', textContent: idx.name }),
+        el('span', { className: 'muted', textContent: ` (${idx.columns.join(', ')})` }),
+      );
+      idxBox.append(row);
+    }
+    view.append(idxBox);
+  }
 
   // Changes
   view.append(el('h4', { textContent: 'RECENT CHANGES' }));
