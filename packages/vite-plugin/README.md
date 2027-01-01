@@ -32,7 +32,7 @@ export default defineConfig({
 });
 ```
 
-`database` is optional. With it (a `postgres://`, `mysql://` or `mariadb://` URL), the panel can show table structure and relations, and recent changes (Postgres only). MySQL / MariaDB and SQLite queries and tables show per request without it.
+`database` is optional. With it (a `postgres://`, `mysql://`, `mariadb://`, `file:` or `sqlite:` URL), the panel can show table structure, defaults, indexes and relations, and recent changes (Postgres only). MySQL / MariaDB and SQLite queries and tables show per request without it.
 
 **2. Backend** — first line of your server entry file (Express + `pg`, `mysql2`, `better-sqlite3`, `@libsql/client`, Prisma or Drizzle):
 
@@ -66,8 +66,8 @@ server: { proxy: { '/api': 'http://localhost:3001' } }
 | Imports | relative, Vite `resolve.alias`, tsconfig/jsconfig `paths` + `baseUrl`, `package.json` `"imports"` |
 | Backend | Express 4/5 (`app.get`, `router.get`, `app.route()`, `app.use('/prefix', router)`) |
 | Database access | `pg`, `mysql2` (MySQL / MariaDB), `better-sqlite3` and `@libsql/client` (SQLite), Prisma (7, or 6 with `@prisma/adapter-pg`), Drizzle (`node-postgres`, `mysql2`, `better-sqlite3`, `libsql`); SQL from other ORMs on `pg` |
-| Possible queries | `pool.query('SQL')`, `pool.execute('SQL')`, `prisma.<model>.<op>()` (tables from `schema.prisma`, incl. `@@map`), Drizzle `select().from()` / joins / `insert` / `update` / `delete` / `db.query.<table>` (tables from `pgTable('name')`, `mysqlTable`, `sqliteTable`) |
-| Database | Postgres: tables per query (read/write), columns, keys, foreign keys both ways, change history (opt-in triggers). MySQL / MariaDB: tables per query (read/write), columns, keys, foreign keys both ways. SQLite: tables per query (read/write) |
+| Possible queries | `pool.query('SQL')`, `pool.execute('SQL')`, `db.prepare('SQL')`, `db.exec('SQL')`, `prisma.<model>.<op>()` (tables from `schema.prisma`, incl. `@@map`), Drizzle `select().from()` / joins / `insert` / `update` / `delete` / `db.query.<table>` (tables from `pgTable('name')`, `mysqlTable`, `sqliteTable`) |
+| Database | Postgres: tables per query (read/write), columns, defaults, keys, indexes, foreign keys both ways, change history (opt-in triggers). MySQL / MariaDB: tables per query (read/write), columns, defaults, keys, indexes, foreign keys both ways. SQLite: tables per query (read/write), read-only columns, defaults, keys and foreign keys both ways |
 
 ## Requirements
 
