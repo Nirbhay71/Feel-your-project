@@ -57,3 +57,16 @@ test('graph edge upgrades from read to write for the same query and table', () =
   const { edges } = graph(req);
   assert.equal(edges.get('query:orders.js:2→table:orders').kind, 'write');
 });
+
+test('Supabase RPC calls render a route node without a table node', () => {
+  const { nodes, edges } = graph({
+    url: 'http://localhost:54321/rest/v1/rpc/get_totals',
+    status: 200,
+    supabase: { rpc: 'get_totals', operation: 'rpc', columns: [], filters: [] },
+  });
+  const route = [...nodes.values()].find((n) => n.kind === 'route');
+  assert.equal(route.label, 'Supabase rpc');
+  assert.equal(route.sub, 'get_totals');
+  assert.equal([...nodes.values()].filter((n) => n.kind === 'table').length, 0);
+  assert.equal(edges.size, 1);
+});

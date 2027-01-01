@@ -415,7 +415,7 @@ try {
 // build the graph and render it. Clicking a node opens its code or table.
 function renderGraphView(entry, groups, possible, token) {
   const tables = new Set();
-  for (const { req } of groups) if (req.supabase) tables.add(req.supabase.table);
+  for (const { req } of groups) if (req.supabase?.table) tables.add(req.supabase.table);
   for (const { req } of groups) for (const q of req.backend?.queries ?? []) for (const t of q.tables ?? []) tables.add(t.name);
   for (const c of possible) for (const q of c.route?.queries ?? []) for (const t of q.tables) tables.add(t.name);
 
@@ -613,15 +613,22 @@ function renderRequest(req, count) {
 
 function renderSupabase(supabase) {
   const row = el('div', { className: 'hop' }, el('span', { className: 'tag', textContent: 'Supabase' }));
-  row.append(
-    el('span', { textContent: `${supabase.operation} ` }),
-    el('button', {
-      className: 'db read',
-      textContent: supabase.table,
-      title: `Open ${supabase.table}`,
-      onclick: () => showTable(supabase.table),
-    }),
-  );
+  if (supabase.rpc) {
+    row.append(
+      el('span', { textContent: 'rpc ' }),
+      el('span', { className: 'mono', textContent: supabase.rpc }),
+    );
+  } else {
+    row.append(
+      el('span', { textContent: `${supabase.operation} ` }),
+      el('button', {
+        className: 'db read',
+        textContent: supabase.table,
+        title: `Open ${supabase.table}`,
+        onclick: () => showTable(supabase.table),
+      }),
+    );
+  }
   if (supabase.columns.length) row.append(el('span', { className: 'muted', textContent: ` · ${supabase.columns.join(', ')}` }));
   if (supabase.filters.length) {
     row.append(

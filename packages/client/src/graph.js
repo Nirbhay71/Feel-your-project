@@ -82,18 +82,27 @@ export function buildGraph({ entry, requests, possible = [], tableInfo }) {
     const b = req.backend;
     if (req.supabase) {
       const s = req.supabase;
-      // Keep projects separate: two Supabase projects may expose the same table.
+      // Keep projects separate: two Supabase projects may expose the same table or RPC.
       const origin = new URL(req.url, 'http://localhost').origin;
-      const route = node(`supabase:${origin}:${s.operation}:${s.table}`, {
-        kind: 'route', label: `Supabase ${s.operation}`, sub: s.table,
-      });
-      route.error = req.status === 0 || req.status >= 400;
-      edge(prev, route);
-      const table = node(`table:${s.table}`, { kind: 'table', label: s.table, action: { table: s.table } });
-      const access = s.operation === 'select' ? 'read' : 'write';
-      if (access === 'write') table.write = true;
-      edge(route, table, access);
-      if (!b) continue;
+      if (s.rpc) {
+        const route = node(`supabase:${origin}:rpc:${s.rpc}`, {
+          kind: 'route', label: 'Supabase rpc', sub: s.rpc,
+        });
+        route.error = req.status === 0 || req.status >= 400;
+        edge(prev, route);
+        if (!b) continue;
+      } else {
+        const route = node(`supabase:${origin}:${s.operation}:${s.table}`, {
+          kind: 'route', label: `Supabase ${s.operation}`, sub: s.table,
+        });
+        route.error = req.status === 0 || req.status >= 400;
+        edge(prev, route);
+        const table = node(`table:${s.table}`, { kind: 'table', label: s.table, action: { table: s.table } });
+        const access = s.operation === 'select' ? 'read' : 'write';
+        if (access === 'write') table.write = true;
+        edge(route, table, access);
+        if (!b) continue;
+      }
     }
     if (!b) {
       const route = node(`request:${req.method} ${req.url}`, {
