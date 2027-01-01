@@ -6,6 +6,9 @@
   shows the action with its file and line, its SQL and its tables, under the
   component whose form sent it or that refers to the action. Actions that
   haven't run yet show as possible calls.
+- **`mariadb`**, MariaDB's own connector (3.0 and later, the promise API): SQL,
+  tables, timing, rows and the line in your code for pools, `getConnection()`,
+  `batch()`, `queryStream()`, transactions and prepared statements.
 
 ## 0.3.1 — 2027-01-01
 

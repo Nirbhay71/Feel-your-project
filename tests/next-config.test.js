@@ -38,7 +38,7 @@ test('next dev: loader rules, externals, settings for the agent route', async ()
     { root, database: 'postgres://x', projectRoot: '..', allowedAddresses: ['192.168.1.20'] },
   )(DEV, {});
 
-  assert.deepEqual(config.serverExternalPackages, ['sharp', '@feel-dev/node', '@feel-dev/next', '@feel-dev/agent', 'drizzle-orm'], 'merged, deduped, transpiled ones left out');
+  assert.deepEqual(config.serverExternalPackages, ['sharp', '@feel-dev/node', '@feel-dev/next', '@feel-dev/agent', 'drizzle-orm', 'mariadb'], 'merged, deduped, transpiled ones left out');
 
   const rules = config.turbopack.rules['*.{js,jsx,ts,tsx,mjs}'];
   assert.equal(rules.length, 2);

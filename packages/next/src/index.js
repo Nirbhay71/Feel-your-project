@@ -39,7 +39,7 @@ const MIN_NEXT = 16;
 // Loaded by instrumentation.js *and* imported by route handlers: bundled,
 // they'd be two copies and only one would be patched. (Next already keeps
 // pg, better-sqlite3, @libsql/client, Prisma and Express external by default.)
-const DRIVERS = ['drizzle-orm', 'mysql2'];
+const DRIVERS = ['drizzle-orm', 'mysql2', 'mariadb'];
 const SOURCE_FILES = '*.{js,jsx,ts,tsx,mjs}';
 
 // nextConfig: your config — an object, or a function (phase, ctx) => config

@@ -2,11 +2,13 @@
 //
 //   import '@feel-dev/node/register';
 //
-// It patches Express, pg, mysql2, better-sqlite3, @libsql/client and Drizzle
-// (whichever are installed) before your own files run. Does nothing in production.
+// It patches Express, pg, mysql2, mariadb, better-sqlite3, @libsql/client and
+// Drizzle (whichever are installed) before your own files run. Does nothing in production.
 
 import { createRequire } from 'node:module';
-import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentBetterSqlite3, instrumentLibsql, instrumentNodeSqlite, instrumentDrizzle } from './index.js';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentMariadb, wrapMariadb, instrumentBetterSqlite3, instrumentLibsql, instrumentNodeSqlite, instrumentDrizzle } from './index.js';
 
 const DIALECTS = ['pg-core', 'mysql-core', 'sqlite-core', 'singlestore-core'];
 const LIBSQL = ['sqlite3', 'http', 'ws'].map((name) => `@libsql/client/${name}`);
@@ -36,6 +38,22 @@ if (process.env.NODE_ENV !== 'production') {
   // require patches.
   const mysql2 = tryRequire('mysql2');
   if (mysql2) instrumentMysql2(mysql2);
+
+  // mariadb 3.5+ ships two copies: ES modules for import, whose classes are
+  // reached by file (its "exports" hide them from a bare name), and one
+  // CommonJS bundle for require(), which gets other exports in require's cache.
+  // Before 3.5 the same files serve both.
+  if (tryRequire('mariadb')) {
+    const entry = require.resolve('mariadb');
+    const bundled = path.basename(entry) === 'promise.cjs';
+    const cached = bundled && require.cache[entry];
+    if (cached) cached.exports = wrapMariadb(cached.exports);
+    const lib = path.join(path.dirname(entry), bundled ? '../lib' : 'lib');
+    const load = (file) => tryImport(pathToFileURL(path.join(lib, file)).href);
+    Promise.all([load('pool-promise.js'), load('connection-promise.js')])
+      .then(([pool, connection]) => instrumentMariadb({ pool, connection }))
+      .catch(() => {});
+  }
 
   // CommonJS only, too.
   const betterSqlite3 = tryRequire('better-sqlite3');

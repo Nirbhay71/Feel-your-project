@@ -4,6 +4,7 @@
 //   Next.js (Layer 2): the same for route handlers (next.js, used by @feel-dev/next)
 //   pg      (Layer 3): which SQL queries each request ran, and from which line
 //   mysql2  (Layer 3): the same for MySQL / MariaDB
+//   mariadb (Layer 3): the same for MariaDB's own connector
 //   SQLite  (Layer 3): the same for better-sqlite3 and @libsql/client
 //   Drizzle          : the line that built each query (the SQL goes through one of these drivers)
 //
@@ -12,5 +13,6 @@
 export { instrumentExpress } from './express.js';
 export { instrumentPg } from './pg.js';
 export { instrumentMysql2 } from './mysql2.js';
+export { instrumentMariadb, wrapMariadb } from './mariadb.js';
 export { instrumentBetterSqlite3, instrumentLibsql, instrumentNodeSqlite } from './sqlite.js';
 export { instrumentDrizzle } from './drizzle.js';
