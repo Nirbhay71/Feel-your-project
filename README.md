@@ -40,7 +40,7 @@ Every step opens the actual code. Calls a component *could* make but hasn't yet
 - **Possible calls**: static analysis of calls not made yet (dashed in the graph)
 - **ORMs**: Prisma and Drizzle queries show their SQL, tables and the line in your code
   that asked for them — also for calls not made yet
-- **Database view** (Postgres, MySQL, MariaDB): columns, keys, foreign keys both ways, and —
+- **Database view** (Postgres, MySQL, MariaDB, SQLite): columns, defaults, keys, indexes, foreign keys both ways, and —
   opt-in, Postgres only — every change, linked to the request and component that caused it
 - **Dev only**: nothing is added to production builds
 
@@ -117,12 +117,12 @@ Full guide: [packages/next/README.md](packages/next/README.md).
 |---|---|
 | Frontend | React 19 (dev mode) on Vite — tested with Vite 7 and 8 — or on **Next.js** App Router (16+; Turbopack or webpack) |
 | Data fetching | `fetch`, axios, `axios.create` instances (incl. interceptors), wrapper functions, custom hooks, API objects (`userApi.getAll()`), React Query, SWR |
-| Supabase | Hosted `*.supabase.co/rest/v1/<table>` requests through fetch/XHR: operations, columns and filters in List and Graph; table details with a connection to the same Postgres database |
+| Supabase | Hosted `*.supabase.co`, local CLI (`:54321`), and configurable custom hosts: `/rest/v1/<table>` (operations, columns, filters) and `/rest/v1/rpc/<fn>` calls in List and Graph; table details with a connection to the same Postgres database |
 | Imports | relative, Vite `resolve.alias`, tsconfig/jsconfig `paths` + `baseUrl`, `package.json` `"imports"` |
 | Backend | Express 4 and 5 — ES modules or CommonJS, routers, `app.use` mounts, controllers; Next.js Route Handlers (`app/**/route.ts`) and Pages Router API routes (`pages/api/**`) |
-| Database | Postgres: queries per request, tables, structure, change history — through `pg`, **Prisma** (7, or 6 with `@prisma/adapter-pg`) or **Drizzle** (`drizzle-orm/node-postgres`) |
-| | **MySQL / MariaDB**: queries per request, tables, structure, timing and the line in your code — through `mysql2` (callbacks or `mysql2/promise`, pools, `getConnection`, transactions, prepared statements) or **Drizzle** (`drizzle-orm/mysql2`) |
-| | **SQLite**: queries per request, tables, timing, rows and the line in your code — through `better-sqlite3` (`.all()`, `.get()`, `.run()`, `.iterate()`, `db.exec()`, transactions), `@libsql/client`, or **Drizzle** (`drizzle-orm/better-sqlite3`, `drizzle-orm/libsql`) |
+| Database | Postgres: queries per request, tables, structure, defaults, indexes, change history — through `pg`, **Prisma** (7, or 6 with `@prisma/adapter-pg`) or **Drizzle** (`drizzle-orm/node-postgres`) |
+| | **MySQL / MariaDB**: queries per request, tables, structure, defaults, indexes, timing and the line in your code — through `mysql2` (callbacks or `mysql2/promise`, pools, `getConnection`, transactions, prepared statements) or **Drizzle** (`drizzle-orm/mysql2`) |
+| | **SQLite**: queries per request, read-only table view (`file:` / `sqlite:` URLs with `better-sqlite3`), static `db.prepare()` / `db.exec()` detection, timing, rows and the line in your code — through `better-sqlite3` (`.all()`, `.get()`, `.run()`, `.iterate()`, `db.exec()`, transactions), `@libsql/client`, or **Drizzle** (`drizzle-orm/better-sqlite3`, `drizzle-orm/libsql`) |
 | Other ORMs on `pg` | Knex, Sequelize, TypeORM, …: SQL and tables per request; the line in your code when the ORM keeps it on the stack |
 | Layout | frontend and backend in one folder or side by side (`client/` + `server/`) |
 
@@ -131,10 +131,10 @@ Full guide: [packages/next/README.md](packages/next/README.md).
 - **Prisma's Rust engine** (Prisma 6 and older without a driver adapter) — its queries don't go through `pg`
 - **MySQL change history** — the table view shows columns, keys and foreign keys, but recording changes is Postgres only
 - **Other MySQL paths**: the `mysql` and `mariadb` drivers, and Prisma on MySQL; `PoolCluster` is best effort (a query's line may be missing)
-- **SQLite table view and change history**, and other SQLite drivers (`node:sqlite`, `sqlite3`, `bun:sqlite`); "possible calls" finds Drizzle's SQLite tables, but not raw `db.prepare('SQL')`
+- **SQLite change history**, and other SQLite drivers (`node:sqlite`, `sqlite3`, `bun:sqlite`)
 - **Next.js beyond Route Handlers**: Server Actions, data fetched inside Server Components, `middleware.ts` / `proxy.ts`, the edge runtime, `output: 'export'`, and Next before 16 (Server Components still get their DOM tags; a Server Component that renders a client one isn't in its chain)
 - Create React App, Vue, Svelte — Feel needs React on Vite or Next.js today
-- **Supabase beyond hosted table requests**: static `.from()` detection, RPC, custom domains and self-hosted endpoints
+- **Supabase static detection**: static `.from()` / `.rpc()` analysis without runtime requests
 - React 18 and older show a simpler, DOM-based component chain
 
 Want one of these? See [CONTRIBUTING.md](CONTRIBUTING.md) — PRs very welcome.
