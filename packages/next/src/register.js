@@ -6,7 +6,7 @@
 //     }
 //   }
 //
-// Same as @feel-dev/node/register (pg, mysql2, mariadb, Drizzle, Express), but reached
+// Same as @feel-dev/node/register (pg, mysql2, mysql, mariadb, Drizzle, Express), but reached
 // through @feel-dev/next, so it works with package managers that only let
 // your app import its own direct dependencies (pnpm).
 

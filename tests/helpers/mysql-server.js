@@ -77,6 +77,7 @@ server.on('connection', (conn) => {
     'stmt_execute',
     reply(() => conn.writeOk({ affectedRows: 1 })),
   );
+  conn.on('ping', reply(() => conn.writeOk())); // mysql's pool, each time it hands a connection out
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 

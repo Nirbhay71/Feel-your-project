@@ -10,6 +10,9 @@ Backend half of Feel (setup guide: `@feel-dev/vite-plugin`, or `@feel-dev/next` 
 - the same for **MySQL / MariaDB** through `mysql2` — callbacks or `mysql2/promise`, pools,
   `getConnection()`, transactions, `connection.prepare()` statements — and **Drizzle** (`drizzle-orm/mysql2`). `PoolCluster` is
   best effort: its queries show up, but the line may be missing
+- the same for `mysql`, the older driver (2.x) — callbacks and events, pools, `getConnection()`, pool clusters,
+  transactions, `.stream()`. Before 2.4, `pool.query()` shows up without
+  its line, and BEGIN / COMMIT / ROLLBACK don't show
 - the same for `mariadb`, MariaDB's own connector (3.0 and later, the promise API) — pools, `getConnection()`,
   `createConnection()`, pool clusters, `batch()`, `queryStream()`, transactions, prepared statements.
   `mariadb/callback` isn't covered
@@ -28,7 +31,7 @@ import '@feel-dev/node/register';        // ES modules
 require('@feel-dev/node/register');      // CommonJS (Node 20.19+)
 ```
 
-Express, `pg`, `mysql2`, `mariadb`, `better-sqlite3`, `@libsql/client` and Drizzle are patched only if they're installed. Does nothing when `NODE_ENV=production`.
+Express, `pg`, `mysql2`, `mysql`, `mariadb`, `better-sqlite3`, `@libsql/client` and Drizzle are patched only if they're installed. Does nothing when `NODE_ENV=production`.
 
 ## ORMs
 

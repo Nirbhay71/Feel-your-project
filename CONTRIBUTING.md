@@ -29,7 +29,7 @@ packages/
   client/       Browser: Alt + right-click, React fiber chain, fetch/XHR/axios capture, the panel (list + graph)
   agent/        Node, inside Vite or Next dev: source lookup, stack → original lines, call graph,
                 static "possible calls", import resolution, SQL parsing, Postgres / MySQL inspection
-  node/         Backend: Express, Next route handlers and Server Actions, pg, mysql2, mariadb, SQLite and Drizzle instrumentation
+  node/         Backend: Express, Next route handlers and Server Actions, pg, mysql2, mysql, mariadb, SQLite and Drizzle instrumentation
                 (X-Feel-Route header, per-request context)
   init/         Interactive setup CLI: detection, syntax edits, preview and backups
 demo/           React + Express + Postgres app that exercises every supported pattern

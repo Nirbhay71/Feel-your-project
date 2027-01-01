@@ -1,7 +1,7 @@
 {
   "name": "@feel-dev/node",
   "version": "0.3.0",
-  "description": "Backend side of Feel: tells the browser which Express route or Next.js route handler, and which SQL queries, answered each request — raw pg, mysql2, mariadb, better-sqlite3 or libsql, Prisma or Drizzle (dev only).",
+  "description": "Backend side of Feel: tells the browser which Express route or Next.js route handler, and which SQL queries, answered each request — raw pg, mysql2, mysql, mariadb, better-sqlite3 or libsql, Prisma or Drizzle (dev only).",
   "keywords": [
     "express",
     "nextjs",
@@ -48,6 +48,7 @@
     "express": ">=4",
     "pg": ">=8",
     "mysql2": ">=3",
+    "mysql": ">=2",
     "mariadb": ">=3",
     "better-sqlite3": ">=7",
     "@libsql/client": ">=0.10.0",
@@ -61,6 +62,9 @@
       "optional": true
     },
     "mysql2": {
+      "optional": true
+    },
+    "mysql": {
       "optional": true
     },
     "mariadb": {
