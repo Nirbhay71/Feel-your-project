@@ -12,5 +12,5 @@
 export { instrumentExpress } from './express.js';
 export { instrumentPg } from './pg.js';
 export { instrumentMysql2 } from './mysql2.js';
-export { instrumentBetterSqlite3, instrumentLibsql } from './sqlite.js';
+export { instrumentBetterSqlite3, instrumentLibsql, instrumentNodeSqlite } from './sqlite.js';
 export { instrumentDrizzle } from './drizzle.js';
