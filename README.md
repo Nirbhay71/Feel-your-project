@@ -152,6 +152,25 @@ Want one of these? See [CONTRIBUTING.md](CONTRIBUTING.md) — PRs very welcome.
 
 ## Try the demo
 
+### Next.js, Drizzle and PostgreSQL
+
+```bash
+npm install
+npm run db
+npm run demo:next
+```
+
+Open http://localhost:3000. **Alt + right-click** a product row to follow the
+component through the frontend fetch helper, Route Handler, Drizzle query and
+`products` table. Select **Count products**, then **Alt + right-click** that
+button to inspect the read-only Server Action and its SQL.
+
+The Next.js demo uses the same seeded PostgreSQL database on port 5433 as the
+Vite demo. Set `DATABASE_URL` in `demo-next/.env.local` to override the connection.
+Run `npm run demo:next -- --webpack` to try webpack.
+
+### React, Vite and Express
+
 ```bash
 npm install
 npm run db      # Postgres in Docker on :5433

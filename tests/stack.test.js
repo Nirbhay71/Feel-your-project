@@ -83,6 +83,23 @@ test('Next locator, Turbopack: sectioned chunk map, library section, always fetc
   assert.deepEqual([...new Set(fetched)], ['http://localhost:3000/_next/static/chunks/app.js.map'], 'one map, from the request origin only');
 });
 
+test('Next locator resolves workspace maps and skips sibling package frames', async () => {
+  const turbopackRoot = path.dirname(ROOT);
+  const source = (file) => `turbopack:///[project]/${file}`;
+  const map = {
+    version: 3,
+    sections: [
+      { offset: { line: 0, column: 0 }, map: mapOf(API, source('client/src/network.js')) },
+      { offset: { line: 10, column: 0 }, map: mapOf(API, source(`${path.basename(ROOT)}/lib/api.js`)) },
+    ],
+  };
+  const locate = createNextLocator({ root: ROOT, turbopackRoot, projectRoot: ROOT, fetch: async () => Response.json(map) });
+  const chunk = 'http://localhost:3000/_next/static/chunks/app.js';
+  const context = { origin: 'http://localhost:3000' };
+  assert.equal(await locate(chunk, 2, 3, context), null);
+  assert.deepEqual(await locate(chunk, 12, 3, context), { file: path.join(ROOT, 'lib', 'api.js'), line: 2, column: 3 });
+});
+
 test('Next locator, webpack: webpack-internal frames go to /__nextjs_source-map by their raw name', async () => {
   const fetched = [];
   const fetch = async (url) => {
