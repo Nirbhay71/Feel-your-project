@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { discover } from '../src/detect.js';
-import { planSetup, applyPlan, installCommand, parseArgs } from '../src/setup.js';
+import { planSetup, applyPlan, installCommand, parseArgs, resolveInstallInvocation } from '../src/setup.js';
 
 const root = fs.realpathSync(process.cwd());
 let input;
@@ -55,12 +55,10 @@ try {
         applyPlan(plan);
         if (!flags.has('--no-install')) for (const item of plan.installs) {
           const cmd = installCommand(manager, item.packages);
-          const npm = process.env.npm_execpath;
-          const result = manager === 'npm' && npm && /npm-cli\.js$/.test(npm)
-            ? spawnSync(process.execPath, [npm, ...cmd.args], { cwd: item.cwd, stdio: 'inherit' })
-            : process.platform === 'win32' && manager !== 'bun'
-              ? null
-              : spawnSync(cmd.bin, cmd.args, { cwd: item.cwd, stdio: 'inherit' });
+          const invocation = resolveInstallInvocation(manager, cmd.args);
+          const result = invocation
+            ? spawnSync(invocation.bin, invocation.args, { cwd: item.cwd, stdio: 'inherit' })
+            : null;
           if (!result || result.status !== 0) throw new Error(`Edits were saved with backups. Install manually in ${path.relative(root, item.cwd) || '.'}: ${cmd.bin} ${cmd.args.join(' ')}`);
         }
         console.log('\nSetup edits complete. Restart your dev server, Alt + right-click a component, then open Setup checks. Database inspection is optional; configure database in Feel only if needed.');
