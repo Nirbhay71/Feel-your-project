@@ -6,7 +6,7 @@
 // (whichever are installed) before your own files run. Does nothing in production.
 
 import { createRequire } from 'node:module';
-import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentBetterSqlite3, instrumentLibsql, instrumentDrizzle } from './index.js';
+import { instrumentExpress, instrumentPg, instrumentMysql2, instrumentBetterSqlite3, instrumentLibsql, instrumentNodeSqlite, instrumentDrizzle } from './index.js';
 
 const DIALECTS = ['pg-core', 'mysql-core', 'sqlite-core', 'singlestore-core'];
 const LIBSQL = ['sqlite3', 'http', 'ws'].map((name) => `@libsql/client/${name}`);
@@ -40,6 +40,12 @@ if (process.env.NODE_ENV !== 'production') {
   // CommonJS only, too.
   const betterSqlite3 = tryRequire('better-sqlite3');
   if (betterSqlite3) instrumentBetterSqlite3(betterSqlite3);
+
+  // Opt-in to avoid Node's ExperimentalWarning on apps that don't use node:sqlite.
+  if (process.env.FEEL_NODE_SQLITE === '1') {
+    const nodeSqlite = tryRequire('node:sqlite');
+    if (nodeSqlite) instrumentNodeSqlite(nodeSqlite);
+  }
 
   // libsql ships a CommonJS and an ES module copy, like Drizzle below.
   if (tryRequire('@libsql/client')) {
