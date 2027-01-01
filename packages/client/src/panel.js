@@ -20,6 +20,7 @@ import { getRequests, onRequestsChange, findRequest, agentUrl } from './network.
 import { buildGraph, renderGraph, GRAPH_CSS } from './graph.js';
 import { agentJson } from './agent-request.js';
 import { runtimeChecks } from './diagnostics.js';
+import { normalizeSql, duplicateQueryCounts } from './sql-insights.js';
 
 const host = document.createElement('feel-panel');
 const shadow = host.attachShadow({ mode: 'open' });
@@ -86,6 +87,10 @@ shadow.innerHTML = `
       font: 12px ui-monospace, monospace; color: #959da5;
     }
     .bad { color: #f97583; }
+    .nplus1 {
+      font-size: 10.5px; font-weight: 600; color: #ffab70;
+      border: 1px solid #ffab70; border-radius: 4px; padding: 0 5px;
+    }
     button.db { padding: 1px 7px; font: 12px ui-monospace, monospace; background: #2f363d; }
     button.db.read { color: #79b8ff; }
     button.db.write { color: #f97583; }
@@ -600,7 +605,8 @@ function renderRequest(req, count) {
   // Supabase talks directly to PostgREST, so no Node instrumentation is needed.
   if (req.backend || !req.supabase) rows.push(backend);
   if (req.supabase) rows.push(renderSupabase(req.supabase));
-  for (const q of req.backend?.queries ?? []) rows.push(renderQuery(q));
+  const dupes = duplicateQueryCounts(req.backend?.queries ?? []);
+  for (const q of req.backend?.queries ?? []) rows.push(renderQuery(q, dupes.get(normalizeSql(q.sql)) ?? 0));
   // The backend left some out to keep its response header small.
   const hidden = req.backend?.truncated;
   if (hidden) {
@@ -660,7 +666,7 @@ function originOf(req) {
 
 // Database: one row per SQL query the backend ran for this request.
 //   Database  orders.js:5  INSERT INTO orders … [orders ✎] [users] [products]  4 ms · 1 row
-function renderQuery(q) {
+function renderQuery(q, repeatCount = 0) {
   const row = el('div', { className: 'hop' }, el('span', { className: 'tag', textContent: 'Database' }));
   row.append(
     q.file
@@ -685,6 +691,15 @@ function renderQuery(q) {
     );
   }
   if (q.static) return row; // not run yet — no timing to show
+  if (repeatCount >= 3) {
+    row.append(
+      el('span', {
+        className: 'nplus1',
+        textContent: `N+1 ×${repeatCount}`,
+        title: `Possible N+1 query — this SQL pattern ran ${repeatCount} times in this request`,
+      }),
+    );
+  }
   const stats = q.error
     ? `error: ${q.error}`
     : `${q.duration == null ? '?' : Math.round(q.duration)} ms · ${q.rowCount ?? '?'} row${q.rowCount === 1 ? '' : 's'}`;
