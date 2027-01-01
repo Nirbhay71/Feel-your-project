@@ -10,6 +10,9 @@ Backend half of Feel (setup guide: `@feel-dev/vite-plugin`, or `@feel-dev/next` 
 - the same for **MySQL / MariaDB** through `mysql2` — callbacks or `mysql2/promise`, pools,
   `getConnection()`, transactions, `connection.prepare()` statements — and **Drizzle** (`drizzle-orm/mysql2`). `PoolCluster` is
   best effort: its queries show up, but the line may be missing
+- the same for `mariadb`, MariaDB's own connector (3.0 and later, the promise API) — pools, `getConnection()`,
+  `createConnection()`, pool clusters, `batch()`, `queryStream()`, transactions, prepared statements.
+  `mariadb/callback` isn't covered
 - the same for **SQLite** through `better-sqlite3` (`.all()`, `.get()`, `.run()`, `.iterate()`, `db.exec()`,
   transactions), `@libsql/client` (`execute()`, `batch()`, `executeMultiple()`, transactions without their
   BEGIN / COMMIT), and Node's built-in `node:sqlite` (opt-in via `FEEL_NODE_SQLITE=1` or `instrumentNodeSqlite`) — and **Drizzle** (`drizzle-orm/better-sqlite3`, `drizzle-orm/libsql`)
@@ -25,7 +28,7 @@ import '@feel-dev/node/register';        // ES modules
 require('@feel-dev/node/register');      // CommonJS (Node 20.19+)
 ```
 
-Express, `pg`, `mysql2`, `better-sqlite3`, `@libsql/client` and Drizzle are patched only if they're installed. Does nothing when `NODE_ENV=production`.
+Express, `pg`, `mysql2`, `mariadb`, `better-sqlite3`, `@libsql/client` and Drizzle are patched only if they're installed. Does nothing when `NODE_ENV=production`.
 
 ## ORMs
 

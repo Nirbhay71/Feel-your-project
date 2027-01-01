@@ -122,7 +122,7 @@ Full guide: [packages/next/README.md](packages/next/README.md).
 | Imports | relative, Vite `resolve.alias`, tsconfig/jsconfig `paths` + `baseUrl`, `package.json` `"imports"` |
 | Backend | Express 4 and 5 — ES modules or CommonJS, routers, `app.use` mounts, controllers; Next.js Route Handlers (`app/**/route.ts`), Server Actions (`'use server'`) and Pages Router API routes (`pages/api/**`) |
 | Database | Postgres: queries per request, tables, structure, defaults, indexes, change history — through `pg`, **Prisma** (7, or 6 with `@prisma/adapter-pg`) or **Drizzle** (`drizzle-orm/node-postgres`) |
-| | **MySQL / MariaDB**: queries per request, tables, structure, defaults, indexes, timing and the line in your code — through `mysql2` (callbacks or `mysql2/promise`, pools, `getConnection`, transactions, prepared statements) or **Drizzle** (`drizzle-orm/mysql2`) |
+| | **MySQL / MariaDB**: queries per request, tables, structure, defaults, indexes, timing and the line in your code — through `mysql2` (callbacks or `mysql2/promise`, pools, `getConnection`, transactions, prepared statements), `mariadb` (its promise API: pools, `getConnection`, `batch`, `queryStream`, transactions, prepared statements) or **Drizzle** (`drizzle-orm/mysql2`) |
 | | **SQLite**: queries per request, read-only table view (`file:` / `sqlite:` URLs with `better-sqlite3`), static `db.prepare()` / `db.exec()` detection, timing, rows and the line in your code — through `better-sqlite3` (`.all()`, `.get()`, `.run()`, `.iterate()`, `db.exec()`, transactions), `@libsql/client`, or **Drizzle** (`drizzle-orm/better-sqlite3`, `drizzle-orm/libsql`) |
 | Other ORMs on `pg` | Knex, Sequelize, TypeORM, …: SQL and tables per request; the line in your code when the ORM keeps it on the stack |
 | Layout | frontend and backend in one folder or side by side (`client/` + `server/`) |
@@ -131,7 +131,7 @@ Full guide: [packages/next/README.md](packages/next/README.md).
 
 - **Prisma's Rust engine** (Prisma 6 and older without a driver adapter) — its queries don't go through `pg`
 - **MySQL change history** — the table view shows columns, keys and foreign keys, but recording changes is Postgres only
-- **Other MySQL paths**: the `mysql` and `mariadb` drivers, and Prisma on MySQL; `PoolCluster` is best effort (a query's line may be missing)
+- **Other MySQL paths**: the `mysql` driver, `mariadb/callback`, and Prisma on MySQL; mysql2's `PoolCluster` is best effort (a query's line may be missing)
 - **SQLite change history**, and other SQLite drivers (`node:sqlite`, `sqlite3`, `bun:sqlite`)
 - **Next.js beyond Route Handlers and Server Actions**: data fetched inside Server Components, `middleware.ts` / `proxy.ts`, the edge runtime, `output: 'export'`, and Next before 16 (Server Components still get their DOM tags; a Server Component that renders a client one isn't in its chain)
 - Create React App, Vue, Svelte — Feel needs React on Vite or Next.js today
@@ -148,7 +148,7 @@ Want one of these? See [CONTRIBUTING.md](CONTRIBUTING.md) — PRs very welcome.
 | [`@feel-dev/next`](packages/next) | Next.js | the same for Next (a loader for Turbopack and webpack), wraps route handlers and Server Actions, serves the agent from a route |
 | [`@feel-dev/client`](packages/client) | browser | Alt + right-click, React fiber chain, captures fetch/XHR/axios with stack traces, the panel |
 | [`@feel-dev/agent`](packages/agent) | Vite / Next dev server | maps stacks through sourcemaps, builds the call graph, static analysis, reads Postgres / MySQL |
-| [`@feel-dev/node`](packages/node) | your backend | reports the Express route, Next route handler or Server Action, the handler and SQL of each request (raw `pg`/`mysql2`/`better-sqlite3`/`@libsql/client`, Prisma, Drizzle) in a response header |
+| [`@feel-dev/node`](packages/node) | your backend | reports the Express route, Next route handler or Server Action, the handler and SQL of each request (raw `pg`/`mysql2`/`mariadb`/`better-sqlite3`/`@libsql/client`, Prisma, Drizzle) in a response header |
 
 ## Try the demo
 
@@ -179,7 +179,7 @@ before `react()` in the plugins list. In Next.js, use `next dev` and include the
 
 **No SQL in the panel (Express backend).** Put `import '@feel-dev/node/register';`
 (or `require('@feel-dev/node/register');` for CommonJS) as the first import in your server
-entry file, before anything that loads `pg`, `mysql2`, `better-sqlite3` or `@libsql/client`. Restart the dev server afterward.
+entry file, before anything that loads `pg`, `mysql2`, `mariadb`, `better-sqlite3` or `@libsql/client`. Restart the dev server afterward.
 
 **SQL is missing for Prisma.** Prisma 6 and older need a driver adapter for Feel to see Postgres
 queries, such as `@prisma/adapter-pg`. Prisma's Rust engine does not send queries through `pg`.
