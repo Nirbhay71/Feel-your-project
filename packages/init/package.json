@@ -1,6 +1,6 @@
 {
   "name": "@feel-dev/init",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Set up Feel in React + Vite, Next.js and Express projects.",
   "type": "module",
   "license": "MIT",
@@ -24,7 +24,7 @@
     "url": "https://github.com/Nirbhay71/Feel-your-project/issues"
   },
   "bin": {
-    "feel-init": "./bin/feel-init.js"
+    "feel-init": "bin/feel-init.js"
   },
   "files": [
     "bin",
