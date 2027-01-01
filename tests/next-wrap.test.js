@@ -39,6 +39,21 @@ function metaOf(code) {
 
 const decode = (res) => JSON.parse(decodeURIComponent(res.headers.get(HEADER)));
 
+test('separately bundled Node instrumentation shares the request and query source stores', async () => {
+  const instrumentation = await import('../packages/node/src/context.js?instrumentation');
+  const route = await import('../packages/node/src/context.js?route');
+  const request = { queries: [] };
+  const site = { file: 'app/api/products/route.js', line: 6 };
+  route.als.run(request, () => {
+    instrumentation.siteStore.run(site, () => {
+      assert.equal(instrumentation.als.getStore(), request);
+      assert.equal(route.siteStore.getStore(), site);
+    });
+  });
+  assert.equal(instrumentation.als.getStore(), undefined);
+  assert.equal(route.siteStore.getStore(), undefined);
+});
+
 // Load rewritten code as a real module (the runtime import points at the repo).
 const load = (code) => import(`data:text/javascript,${encodeURIComponent(code)}`);
 

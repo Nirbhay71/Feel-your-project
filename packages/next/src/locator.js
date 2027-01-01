@@ -22,12 +22,13 @@ import { TraceMap, FlattenMap, originalPositionFor } from '@jridgewell/trace-map
 import { libraryName } from '@feel-dev/agent';
 
 // root:     the Next project root (webpack sources are relative to it)
+// turbopackRoot: the base for Turbopack's [project] paths in a workspace
 // basePath: Next's basePath ('' when none) — bundles are served under it
 // fetch:    injectable for tests
 // ttl:      how long a map is reused — chunk names survive a hot reload,
 //           their contents don't, so keep it short
 // timeout:  a map that takes longer than this is given up on (ms)
-export function createNextLocator({ root, basePath = '', fetch = globalThis.fetch, ttl = 2000, timeout = 5000 }) {
+export function createNextLocator({ root, turbopackRoot = root, projectRoot, basePath = '', fetch = globalThis.fetch, ttl = 2000, timeout = 5000 }) {
   const cache = new Map(); // URL → { at, promise }, oldest first
   const cached = (url, load) => {
     const hit = cache.get(url);
@@ -43,7 +44,18 @@ export function createNextLocator({ root, basePath = '', fetch = globalThis.fetc
   const textAt = (url) => cached(`text ${url}`, () => loadText(fetch, url, timeout));
   const bundles = `${basePath}/_next/`;
 
-  return async function locate(raw, line, column, { origin } = {}) {
+  return async function locate(raw, line, column, context) {
+    const frame = await locateFrame(raw, line, column, context);
+    // Workspace-linked packages may appear as source files in the browser
+    // stack. Skip sibling files outside the configured source project.
+    if (frame?.file && projectRoot) {
+      const relative = path.relative(projectRoot, frame.file);
+      if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return null;
+    }
+    return frame;
+  };
+
+  async function locateFrame(raw, line, column, { origin } = {}) {
     if (!origin) return null;
     if (raw.startsWith('webpack-internal:///')) {
       if (raw.includes('/node_modules/')) return { lib: libraryName(raw) };
@@ -61,9 +73,9 @@ export function createNextLocator({ root, basePath = '', fetch = globalThis.fetc
     if (/\/node_modules_[^/]*$/.test(url.pathname)) return { lib: null };
     const chunk = `${origin}${url.pathname}`;
     const moduleId = url.searchParams.get('id');
-    if (moduleId) return hotModule({ moduleId, chunk, line, column, root, mapAt, textAt });
-    return mapped(await mapAt(`${chunk}.map`), line, column, root);
-  };
+    if (moduleId) return hotModule({ moduleId, chunk, line, column, root: turbopackRoot, mapAt, textAt });
+    return mapped(await mapAt(`${chunk}.map`), line, column, turbopackRoot);
+  }
 }
 
 const MAX_CACHED = 50;

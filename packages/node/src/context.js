@@ -11,13 +11,20 @@ import { findSourceMap, SourceMap } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const als = new AsyncLocalStorage();
+// Next can bundle workspace-linked packages separately for instrumentation and
+// route handlers. The driver patches and request wrappers must share both stores.
+const KEY = Symbol.for('@feel-dev/node.context');
+const stores = globalThis[KEY] ??= {
+  request: new AsyncLocalStorage(),
+  site: new AsyncLocalStorage(),
+};
+export const als = stores.request;
 
 // Where the user's code started the query that is running now, when that
 // line is no longer on the stack. ORMs like Drizzle build the query in your
 // code but only send it later (on `await`), from a fresh stack. Their patch
 // remembers the line and puts it here around the send (see drizzle.js).
-export const siteStore = new AsyncLocalStorage();
+export const siteStore = stores.site;
 
 // A database driver calls your callback from its socket's event handler, and
 // that handler runs in the context of whoever opened the socket — for a
