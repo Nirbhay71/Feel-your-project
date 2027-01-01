@@ -13,6 +13,8 @@
 // layer underneath. Everything is positioned from fixed sizes, so nothing has
 // to be measured in the DOM.
 
+import { normalizeSql, duplicateQueryCounts } from './sql-insights.js';
+
 const W = 148; // node width
 const H = 52; // node height
 const GAP = 36; // horizontal gap between columns
@@ -136,15 +138,19 @@ export function buildGraph({ entry, requests, possible = [], tableInfo }) {
     const handler = prev;
 
     // SQL queries and the tables they touch
+    const dupes = duplicateQueryCounts(b.queries ?? []);
     for (const q of b.queries ?? []) {
+      const repeats = dupes.get(normalizeSql(q.sql)) ?? 0;
       // No file: sent by an ORM from inside its own code — keyed by its SQL.
       const qn = node(q.file ? `query:${q.file}:${q.line}` : `query:${q.sql}`, {
         kind: 'query',
         label: q.sql.replace(/\s+/g, ' ').trim(),
-        sub: `${q.file ? `${short(q.file)}:${q.line}` : 'ORM'}${q.duration != null ? ` · ${Math.round(q.duration)} ms` : ''}`,
+        sub: `${q.file ? `${short(q.file)}:${q.line}` : 'ORM'}${q.duration != null ? ` · ${Math.round(q.duration)} ms` : ''}${repeats >= 3 ? ` · N+1 ×${repeats}` : ''}`,
         error: !!q.error,
+        warning: repeats >= 3,
         action: q.file ? { code: { file: q.file, line: q.line } } : handler.action,
       });
+      if (repeats >= 3) qn.warning = true;
       edge(handler, qn);
       for (const t of q.tables ?? []) {
         const tn = node(`table:${t.name}`, { kind: 'table', label: t.name, action: { table: t.name } });
@@ -331,7 +337,7 @@ export function renderGraph(model, { onSelect, activeKey }) {
     const div = el(
       'div',
       {
-        className: `gnode ${kindClass}${n.static ? ' static-node' : ''}${n.changed ? ' changed' : ''}${n.error ? ' error' : ''}${n.key === activeKey ? ' active' : ''}`,
+        className: `gnode ${kindClass}${n.static ? ' static-node' : ''}${n.changed ? ' changed' : ''}${n.error ? ' error' : ''}${n.warning ? ' warning' : ''}${n.key === activeKey ? ' active' : ''}`,
         title: `${n.label}\n${n.sub ?? ''}`,
       },
       el('div', { className: 'k', textContent: n.lib ? 'Library' : KIND_LABEL[n.kind] }),
@@ -415,6 +421,8 @@ export const GRAPH_CSS = `
   .gnode.related   { --c: #6a737d; border-style: dashed; border-left-style: solid; }
   .gnode.changed .s { color: #85e89d; }
   .gnode.error .s { color: #f97583; }
+  .gnode.warning { --c: #ffab70; }
+  .gnode.warning .s { color: #ffab70; }
   .graph.hovering .gnode:not(.hot) { opacity: .4; }
   .graph.hovering .edge:not(.hot) { opacity: .15; }
   .graph.hovering .edge.hot { stroke-width: 2.5; }
