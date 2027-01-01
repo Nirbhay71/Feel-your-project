@@ -20,7 +20,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { traverse, functionName, findTopLevelFunction, functionAtLine, findNamedFunction } from './ast.js';
+import { traverse, functionName, findTopLevelFunction, functionAtLine, findNamedFunction, isServerFile, isServerFunction } from './ast.js';
 import { loadFile, importTarget, refTarget, resolveImport } from './files.js';
 import { collectFunctions } from './graph.js';
 import { resolveHandler } from './handler.js';
@@ -33,8 +33,9 @@ export async function possibleCalls({ abs, component, rootDir, display }) {
   const fn = loaded?.ast && findTopLevelFunction(loaded.ast, component);
   if (!fn) return [];
 
-  const nodes = await collectFunctions(abs, fn);
-  const calls = await frontendCalls(nodes);
+  // A Server Action runs on the server: what it calls are no browser requests.
+  const nodes = await collectFunctions(abs, fn, { stopAt: isAction });
+  const calls = await frontendCalls(nodes.filter((n) => !isAction(n)));
   const routes = await backendRoutes(rootDir);
 
   const out = [];
@@ -58,7 +59,46 @@ export async function possibleCalls({ abs, component, rootDir, display }) {
       route: route && (await describeRoute(route, rootDir)),
     });
   }
-  return out;
+  return [...out, ...(await actionCalls(nodes, rootDir, display))];
+}
+
+// --- Server Actions (Next.js) ---------------------------------------------------
+
+const isAction = ({ fn }) => isServerFunction(fn.node) || (isServerFile(fn.scope.getProgramParent().path.parent) && !fn.getFunctionParent());
+
+// Every action the component refers to, as <form action={addItem}>,
+// useActionState(addItem, …) or onClick={() => addItem(…)}, and the ones
+// written inside it. In the shape of a call and its route: the same as
+// @feel-dev/node's next.js reports at runtime.
+async function actionCalls(nodes, rootDir, display) {
+  const actions = []; // { node: where it's referred to, file, fn, name }
+  for (const node of nodes) {
+    if (isAction(node)) actions.push({ node: node.parent ?? node, ...node });
+    else {
+      node.fn.traverse({
+        Function(p) {
+          if (isServerFunction(p.node)) actions.push({ node, file: node.file, fn: p, name: functionName(p) });
+        },
+      });
+    }
+  }
+  return Promise.all(
+    actions.map(async ({ node, file, fn, name }) => {
+      const path = name ?? 'inline action';
+      const { line } = fn.node.loc.start;
+      return {
+        method: 'ACTION',
+        url: path,
+        chain: chainTo(node, node).map((n) => ({ fn: n.name, file: display(n.file), line: n.fn.node.loc.start.line })),
+        site: { file: display(node.file), line: node.fn.node.loc.start.line },
+        route: {
+          method: 'ACTION', path, file, line,
+          handler: { file, line, name, index: 0, direct: true },
+          queries: await queriesIn(file, fn, rootDir),
+        },
+      };
+    }),
+  );
 }
 
 // --- 1. Frontend ------------------------------------------------------------

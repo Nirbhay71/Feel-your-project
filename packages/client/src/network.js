@@ -39,6 +39,8 @@ async function record(entry) {
     ...queries.map(async (q) => (q.tables = await tablesFor(q.sql))),
   ]);
   entry.frames = frames ?? [];
+  const { form } = entry;
+  if (form && !entry.frames.some((f) => f.component)) entry.frames.push({ ...form, fn: form.component, top: form.component });
 
   // If the request wrote to the database, fetch exactly which rows it changed.
   // (The response only arrives after its queries — and their triggers — ran.)
@@ -138,6 +140,17 @@ export function withStack(stack, fn) {
 const isOwnRequest = (url) =>
   url.includes('/__feel/') || url.includes('/__open-in-editor') || url.includes('/__nextjs') || url.includes('/_next/') || /[?&]_rsc=/.test(url);
 
+// Next.js sends a Server Action's request after an await, so the component that
+// started it isn't on the stack. A form's action starts while its submit event
+// is handled: index.js reports the element with the action here, as
+// { file, line, column, component }, and the request is that component's.
+let submitted = null;
+export function formSubmitted(source) {
+  submitted = source;
+  setTimeout(() => submitted === source && (submitted = null));
+}
+const isServerAction = (input, init) => new Headers(init?.headers ?? input?.headers).has('Next-Action');
+
 // --- fetch ----------------------------------------------------------------
 window.fetch = async function (input, init) {
   const url = typeof input === 'string' ? input : (input?.url ?? String(input));
@@ -147,6 +160,7 @@ window.fetch = async function (input, init) {
   const stack = captureStack(); // who called fetch — must be taken synchronously
   const start = performance.now();
   const supabase = parseSupabaseRequest(url, method);
+  const form = submitted && isServerAction(input, init) ? submitted : null;
 
   try {
     const res = await originalFetch.apply(this, arguments);
@@ -158,10 +172,11 @@ window.fetch = async function (input, init) {
       backend: parseRoute(res.headers.get('X-Feel-Route')),
       supabase,
       stack,
+      form,
     });
     return res;
   } catch (err) {
-    record({ method, url, status: 0, error: err.message, duration: performance.now() - start, backend: null, supabase, stack });
+    record({ method, url, status: 0, error: err.message, duration: performance.now() - start, backend: null, supabase, stack, form });
     throw err;
   }
 };

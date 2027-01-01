@@ -129,6 +129,12 @@ export function findTopLevelFunction(ast, name) {
   return found;
 }
 
+// Server Actions (Next.js): 'use server' at the top of a file makes an action
+// of every function it exports, inside a function of that function alone.
+const USE_SERVER = (d) => d.value.value === 'use server';
+export const isServerFile = (ast) => ast.program.directives.some(USE_SERVER);
+export const isServerFunction = (node) => !!node.body.directives?.some(USE_SERVER);
+
 // Every name a declaration binds: GET, { GET, POST: post }, [a, ...rest], { x = 1 }.
 export function boundNames(node) {
   if (!node) return [];

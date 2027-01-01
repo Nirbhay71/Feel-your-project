@@ -1,7 +1,7 @@
 # Contributing to Feel
 
 Thanks for helping! The most valuable contributions right now are **support
-for more stacks** (Supabase, tRPC, Server Actions, …) and **bug reports from
+for more stacks** (Supabase, tRPC, …) and **bug reports from
 real apps** — Feel gets better every time it meets code it didn't expect.
 
 ## Set up
@@ -24,12 +24,12 @@ Open http://localhost:5173 and **Alt + right-click** anything.
 ```
 packages/
   vite-plugin/  Vite plugin: tags JSX with data-src, tags components, injects the client, mounts the agent
-  next/         Next.js: withFeel (loader for Turbopack + webpack: JSX tags, route handler wrapping),
+  next/         Next.js: withFeel (loader for Turbopack + webpack: JSX tags, route handler and Server Action wrapping),
                 the agent as a route handler, stack mapping through Next's sourcemaps
   client/       Browser: Alt + right-click, React fiber chain, fetch/XHR/axios capture, the panel (list + graph)
   agent/        Node, inside Vite or Next dev: source lookup, stack → original lines, call graph,
                 static "possible calls", import resolution, SQL parsing, Postgres / MySQL inspection
-  node/         Backend: Express, Next route handler, pg, mysql2, SQLite and Drizzle instrumentation
+  node/         Backend: Express, Next route handlers and Server Actions, pg, mysql2, SQLite and Drizzle instrumentation
                 (X-Feel-Route header, per-request context)
   init/         Interactive setup CLI: detection, syntax edits, preview and backups
 demo/           React + Express + Postgres app that exercises every supported pattern
@@ -79,11 +79,12 @@ Run `FEEL_BROWSER_E2E=1 npm run test:browser` on macOS/Linux, or
 
 `tests/e2e/next.e2e.test.js` runs a real `next dev` on a copy of
 `tests/fixtures/next-app` (Turbopack, then `--webpack`, then Turbopack with the
-database unreachable) and Alt + right-clicks through it in Chromium — also
-after editing a route and a helper while the page is open (hot reload), and
-knocking on the agent from the machine's LAN address. It's opt-in — the first
-run installs Next into the copy (a few hundred MB, kept in `<tmp>/feel-next-e2e`
-or `FEEL_E2E_DIR` for the next run) and Feel from packed tarballs:
+database unreachable) and Alt + right-clicks through it in Chromium — also after
+running Server Actions, after editing a route and a helper while the page is
+open (hot reload), and knocking on the agent from the machine's LAN address.
+It's opt-in — the first run installs Next into the copy (a few hundred MB, kept
+in `<tmp>/feel-next-e2e` or `FEEL_E2E_DIR` for the next run) and Feel from
+packed tarballs:
 
 ```bash
 FEEL_E2E=1 npm run test:e2e

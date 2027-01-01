@@ -4,7 +4,7 @@
 
 ```
 component → the JSX line that rendered it → the functions that fetched its data
-  → route handler → SQL queries → tables (+ structure, related tables, recent changes)
+  → route handler or Server Action → SQL queries → tables (+ structure, related tables, recent changes)
 ```
 
 Every step opens the actual code. The same panel as [`@feel-dev/vite-plugin`](../vite-plugin), for the Next.js App Router.
@@ -63,7 +63,8 @@ Then `next dev` (Turbopack) or `next dev --webpack`, **hold Alt** and **Alt + ri
 - **Tags** every DOM element in your components with `data-src="file:line:col|Component"` — client and Server Components alike, so hydration sees the same markup — and tags components so the chain shows yours, not Next's.
 - **Maps browser stack traces** through Next's own sourcemaps (Turbopack chunk maps or webpack's `/__nextjs_source-map`), so each request shows the function and line that made it.
 - **Wraps Route Handlers** (`app/**/route.ts`, every exported `GET`/`POST`/…) and Pages Router API routes (`pages/api/**`): each response carries an `X-Feel-Route` header with the handler and the SQL it ran (raw `pg`, `mysql2`, `better-sqlite3`, `@libsql/client`, Prisma, Drizzle — see [`@feel-dev/node`](../node)), with the line in your code, not in `.next/`.
-- **Possible calls**: `fetch('/api/items/' + id)` in a component is matched to `app/api/items/[id]/route.ts` from code alone, with the tables its handler touches.
+- **Wraps Server Actions**: what a `'use server'` file exports, and functions with `'use server'` inside. The request shows the action, its file and line, and its SQL — under the component that wrote the `<form>`, or under every component that refers to the action when it was called another way (`onClick={() => addItem(…)}`).
+- **Possible calls**: `fetch('/api/items/' + id)` in a component is matched to `app/api/items/[id]/route.ts` from code alone, with the tables its handler touches. A Server Action nobody has run yet shows the same way.
 - Keeps Feel, `drizzle-orm` and `mysql2` in `serverExternalPackages`, so `instrumentation.js` and your routes share one patched copy.
 
 ## Security
@@ -77,11 +78,12 @@ The agent route reads your source code, so it answers only when all of these hol
 
 ## Not yet
 
-Server Actions, data fetched inside Server Components (no browser request to follow), `middleware.ts` / `proxy.ts`, the edge runtime, Next before 16.
+Data fetched inside Server Components (no browser request to follow), `middleware.ts` / `proxy.ts`, the edge runtime, Next before 16.
 
 Known limits:
 
 - Route handlers exported as `export * from './handlers'`, or as `export let GET` reassigned later, aren't instrumented (`export const { GET, POST } = handlers` and `export { GET } from './x'` are).
+- Server Actions: a form sent before the page has hydrated is a page load, so there's no request to show. The SQL of the page Next renders again after an action isn't shown. An action handed to a component as a prop and called in `onClick` shows under the component that refers to it, not under the button's.
 - A Server Component that renders a client component isn't in the component chain; elements it renders directly are tagged, and children passed down show under the component that renders them.
 - `output: 'export'` isn't supported (the agent route is dynamic).
 - `next dev --experimental-https`: the self-signed certificate stops Feel from fetching sourcemaps, so browser frames aren't mapped.
