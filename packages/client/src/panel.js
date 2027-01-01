@@ -22,6 +22,7 @@ import { agentJson } from './agent-request.js';
 import { runtimeChecks } from './diagnostics.js';
 import { matchesRequest, matchesPossible } from './filter.js';
 import { normalizeSql, duplicateQueryCounts } from './sql-insights.js';
+import { openInNewTab } from './popout.js';
 
 const host = document.createElement('feel-panel');
 const shadow = host.attachShadow({ mode: 'open' });
@@ -62,7 +63,7 @@ shadow.innerHTML = `
       --b-warn-bg: #fef0c7; --b-warn-fg: #b54708;
 
       position: fixed; top: 0; right: 0; bottom: 0; z-index: 2147483647;
-      width: min(680px, 100vw); display: none; flex-direction: column;
+      width: min(var(--f-panel-width, 680px), 100vw); display: none; flex-direction: column;
       background: var(--f-bg); color: var(--f-text);
       font: 13px/1.5 system-ui, -apple-system, sans-serif;
       border-left: 1px solid var(--f-border);
@@ -122,6 +123,15 @@ shadow.innerHTML = `
     }
     button:hover { border-color: var(--f-border-strong); background: var(--f-surface); }
     .panel.table-mode .open-editor { display: none; }
+    .size-control {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; color: var(--f-muted); white-space: nowrap;
+    }
+    .size-slider {
+      width: 78px; accent-color: var(--f-accent); cursor: pointer;
+    }
+    .size-value { min-width: 38px; font: 10.5px ui-monospace, monospace; text-align: right; }
+    @media (max-width: 640px) { .size-control { display: none; } }
     .theme-toggle {
       background: var(--f-pill-bg); color: var(--f-pill-fg);
       border-color: transparent; font-weight: 600;
@@ -137,7 +147,7 @@ shadow.innerHTML = `
     nav button.active { background: var(--f-accent); color: var(--f-accent-fg); }
     .sep { color: var(--f-muted); align-self: center; font-size: 12px; }
 
-    .panel.wide { width: min(1140px, 100vw); }
+    .panel.wide { width: min(var(--f-panel-width, 1140px), 100vw); }
     .flow { max-height: 48%; overflow: auto; padding: 10px 16px 12px; border-bottom: 1px solid var(--f-border); background: var(--f-bg); }
     .panel.wide .flow { max-height: 60%; }
     .flow-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
@@ -255,7 +265,13 @@ shadow.innerHTML = `
   <div class="panel" data-theme="light" role="dialog" aria-modal="false" aria-label="Feel inspector">
     <header>
       <div class="title"><b></b><code></code></div>
+      <label class="size-control width-control" title="Adjust panel width">
+        <span>Size</span>
+        <input class="size-slider" type="range" min="420" max="1440" step="10" aria-label="Panel width" />
+        <span class="size-value"></span>
+      </label>
       <button class="theme-toggle" title="Toggle light / dark mode">Dark</button>
+      <button class="popout-tab" title="Open inspector in a new tab">New tab ↗</button>
       <button class="open-editor" title="Open this line in your editor">Open in editor ↗</button>
       <button class="close" title="Close (Esc)">✕</button>
     </header>
@@ -269,6 +285,38 @@ document.documentElement.appendChild(host);
 
 const panel = shadow.querySelector('.panel');
 const themeBtn = shadow.querySelector('.theme-toggle');
+const popoutBtn = shadow.querySelector('.popout-tab');
+const sizeSlider = shadow.querySelector('.size-slider');
+const sizeValue = shadow.querySelector('.size-value');
+
+let customWidth = null;
+try {
+  const saved = Number(localStorage.getItem('feel:panelWidth'));
+  if (Number.isFinite(saved) && saved >= 420 && saved <= 1800) customWidth = saved;
+} catch {
+  // storage blocked
+}
+function syncSlider() {
+  const maxWidth = Math.max(480, Math.min(1800, window.innerWidth));
+  sizeSlider.max = String(maxWidth);
+  const effective = Math.min(maxWidth, customWidth ?? (flowMode === 'graph' ? 1140 : 680));
+  panel.style.setProperty('--f-panel-width', `${effective}px`);
+  sizeSlider.value = String(effective);
+  sizeValue.textContent = `${effective}px`;
+}
+sizeSlider.oninput = (e) => {
+  customWidth = Number(e.target.value);
+  panel.style.setProperty('--f-panel-width', `${customWidth}px`);
+  sizeValue.textContent = `${customWidth}px`;
+  try {
+    localStorage.setItem('feel:panelWidth', String(customWidth));
+  } catch {
+    // storage blocked
+  }
+  current?.applyZoom?.();
+};
+window.addEventListener('resize', syncSlider);
+
 let panelTheme = 'light';
 try {
   panelTheme = localStorage.getItem('feel:theme') === 'dark' ? 'dark' : 'light';
@@ -282,6 +330,7 @@ function applyTheme() {
   themeBtn.title = panelTheme === 'dark' ? 'Switch to light mode' : 'Switch to monochrome dark mode';
 }
 applyTheme();
+syncSlider();
 themeBtn.onclick = async () => {
   panelTheme = panelTheme === 'dark' ? 'light' : 'dark';
   try {
@@ -293,6 +342,30 @@ themeBtn.onclick = async () => {
   if (current?.shown?.code) {
     codeBox.innerHTML = await highlight(current.shown);
     scrollToHighlight();
+  }
+};
+
+// Expose Shiki highlighter to same-origin pop-out tabs opened by Feel.
+window.__feelHighlight = (src, theme) => highlight(src, theme);
+
+popoutBtn.onclick = () => {
+  if (!current) return;
+  const styleText = shadow.querySelector('style')?.textContent ?? '';
+  const baseState = {
+    base: globalThis.__FEEL_BASE__ ?? '',
+    chain: current.chain.map(({ component, file, line, column }) => ({ component, file, line, column })),
+    activeIndex: current.index,
+    theme: panelTheme,
+    mode: flowMode,
+    showDots,
+    filter: current.flowFilter ?? '',
+    requests: getRequests(),
+    possible: [],
+    shown: current.shown,
+  };
+  const opened = openInNewTab({ styleText, state: baseState });
+  if (!opened) {
+    codeBox.replaceChildren(el('div', { className: 'status-msg', textContent: 'Popup blocked — allow popups for this dev server to open Feel in a new tab.' }));
   }
 };
 const titleName = shadow.querySelector('.title b');
@@ -565,6 +638,7 @@ function renderFlowHeader() {
         } catch {
           // storage blocked — the choice just won't be remembered
         }
+        syncSlider();
         renderFlow();
       },
     });
@@ -1151,11 +1225,12 @@ async function fetchSource(params) {
 
 // Shiki is loaded only the first time the panel opens, so it doesn't slow
 // down the app's page load.
-async function highlight({ code, language, startLine, endLine, highlightLine }) {
+async function highlight({ code, language, startLine, endLine, highlightLine }, themeOverride) {
   const { codeToHtml } = await import('shiki');
+  const activeTheme = themeOverride ?? panelTheme;
   return codeToHtml(code, {
     lang: language ?? 'javascript',
-    theme: panelTheme === 'dark' ? 'min-dark' : 'github-light',
+    theme: activeTheme === 'dark' ? 'min-dark' : 'github-light',
     transformers: [
       {
         // Called once per line: add the line number and our highlight classes.
