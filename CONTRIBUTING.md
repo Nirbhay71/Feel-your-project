@@ -96,6 +96,20 @@ the test creates an `items` table) and a Chromium that matches the fixture's
 or `npx playwright-core install chromium`). `FEEL_E2E_VERBOSE=1` prints what the
 panel showed. The fixture itself is only read.
 
+### Next.js demo browser smoke test
+
+Start the seeded database with `npm run db` and leave `npm run demo:next`
+running in another terminal. Install Chromium with
+`npx playwright install chromium`, then run the read-only test:
+
+```bash
+FEEL_NEXT_DEMO_E2E=1 node --test tests/e2e/next-demo.e2e.test.js
+```
+
+In PowerShell, run `$env:FEEL_NEXT_DEMO_E2E='1'` before the Node command.
+Set `FEEL_NEXT_DEMO_URL` for a different port, or set
+`FEEL_NEXT_DEMO_CHROME` to use an installed Chromium executable.
+
 ## Adding support for a new library
 
 Most support lives in the agent:

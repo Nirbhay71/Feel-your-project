@@ -6,12 +6,12 @@ import { createAgentHandler } from '@feel-dev/agent';
 import { createNextLocator } from './locator.js';
 
 // basePath: Next's basePath ('' when none) — its own endpoints move under it.
-export function createHandler({ root, projectRoot, database, basePath = '' }) {
+export function createHandler({ root, turbopackRoot, projectRoot, database, basePath = '' }) {
   return createAgentHandler({
     root,
     projectRoot,
     database,
-    locateFrame: createNextLocator({ root, basePath }),
+    locateFrame: createNextLocator({ root, turbopackRoot, projectRoot, basePath }),
     editorUrl: (abs, line) => editorUrl(abs, line, basePath),
   });
 }

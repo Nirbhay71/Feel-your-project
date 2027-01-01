@@ -67,13 +67,20 @@ export function withFeel(nextConfig = {}, options = {}) {
       return config;
     }
 
+    // Run the driver registration from the Node config process. Turbopack can
+    // bundle workspace symlinks and rewrite the optional driver imports in
+    // instrumentation.js, where their module names are computed at runtime.
+    if (process.env.NODE_ENV === 'development') await import('@feel-dev/node/register');
+
     // Requests to the agent route must come from this machine (peer.js).
     // This runs in the process that serves them, before the first one.
     trackPeers();
     const basePath = config.basePath ?? '';
+    const turbopackRoot = config.turbopack?.root;
     // Read by the agent route, which runs in this same process.
     process.env.__FEEL_NEXT = JSON.stringify({
       root,
+      turbopackRoot: turbopackRoot && path.resolve(root, turbopackRoot),
       projectRoot: options.projectRoot && path.resolve(root, options.projectRoot),
       database: options.database,
       basePath,
