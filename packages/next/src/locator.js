@@ -87,7 +87,7 @@ function mapped(map, line, column, root) {
 // trustworthy line, resolveStack falls back to the function's name.
 async function hotModule({ moduleId, chunk, line, column, root, mapAt, textAt }) {
   const id = safeDecode(moduleId); // "[project]/lib/api.js [app-client] (ecmascript)"
-  const rel = id.match(/^\[project\]\/([^ ]+)/)?.[1];
+  const rel = id.match(/^\[project\]\/(.+?)(?: \[|$)/)?.[1];
   if (!rel) return null;
   const file = path.resolve(root, rel);
   if (/[\\/]node_modules[\\/]/.test(file)) return { lib: libraryName(`/${rel}`) };

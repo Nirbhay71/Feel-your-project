@@ -82,6 +82,7 @@ test('pg callback style: a query sent from a callback stays in its request', asy
     queries.map((q) => q.sql),
     ["SELECT 'r9-outer'", "SELECT 'r9-inner'"],
   );
+  assert.ok(queries.every((q) => typeof q.duration === 'number' && q.rowCount === 0 && q.error === null));
 });
 
 test('pg callback style on a one-client pool: parallel requests each get only their own queries', async () => {

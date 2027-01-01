@@ -61,13 +61,25 @@ export const findRequest = (requestId) => requests.find((r) => r.backend?.id ===
 // Also used for React's fiber._debugStack (see fiber.js).
 const stackCache = new Map(); // stack text → Promise<frames>
 export function resolveStack(stack) {
-  if (!stackCache.has(stack)) stackCache.set(stack, agentPost('stack', { stack }).then((r) => r.frames ?? []));
+  if (!stackCache.has(stack)) {
+    const promise = agentPost('stack', { stack }).then((r) => {
+      if (!Array.isArray(r.frames)) stackCache.delete(stack);
+      return r.frames ?? [];
+    });
+    stackCache.set(stack, promise);
+  }
   return stackCache.get(stack);
 }
 
 const sqlCache = new Map(); // sql → Promise<tables>
 function tablesFor(sql) {
-  if (!sqlCache.has(sql)) sqlCache.set(sql, agentPost('sql', { sql }).then((r) => r.tables ?? []));
+  if (!sqlCache.has(sql)) {
+    const promise = agentPost('sql', { sql }).then((r) => {
+      if (!Array.isArray(r.tables)) sqlCache.delete(sql);
+      return r.tables ?? [];
+    });
+    sqlCache.set(sql, promise);
+  }
   return sqlCache.get(sql);
 }
 
@@ -177,7 +189,7 @@ XMLHttpRequest.prototype.send = function () {
         supabase,
         stack,
       });
-    });
+    }, { once: true });
   }
   return send.apply(this, arguments);
 };

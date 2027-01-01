@@ -129,6 +129,23 @@ test('Next locator, Turbopack hot reload: ?id= frames are found through the chun
   assert.deepEqual(summary(frames), ['loadItems@lib/api.js:3']);
 });
 
+test('Next locator, Turbopack hot reload: paths with spaces stay intact', async () => {
+  const spacedDir = path.join(ROOT, 'my lib');
+  const spacedFile = path.join(spacedDir, 'api.js');
+  fs.mkdirSync(spacedDir, { recursive: true });
+  fs.writeFileSync(spacedFile, API);
+  const id = '[project]/my lib/api.js [app-client] (ecmascript)';
+  const chunkText = `${JSON.stringify(id)}, ((ctx) => {`;
+  const map = { version: 3, sections: [{ offset: { line: 0, column: 0 }, map: mapOf(API, pathToFileURL(spacedFile).href) }] };
+  const locate = createNextLocator({
+    root: ROOT,
+    fetch: async (url) => new Response(url.endsWith('.map') ? JSON.stringify(map) : chunkText),
+  });
+  const encoded = encodeURIComponent(id).replace(/%20/g, '+');
+  const pos = await locate(`http://localhost:3000/_next/static/chunks/app.js?id=${encoded}`, 3, 21, { origin: 'http://localhost:3000' });
+  assert.deepEqual(pos, { file: spacedFile, line: 3, column: 21 });
+});
+
 test('Next locator, Turbopack hot reload: a chunk that does not match → the file, at the function the frame names', async () => {
   // The chunk has moved on (its map says another file): the id still says
   // lib/api.js, and the frame is named loadItems — line 2 of api.js.

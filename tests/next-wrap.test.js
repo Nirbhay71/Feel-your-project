@@ -64,6 +64,7 @@ export { DELETE } from './shared';
   assert.match(out.code, /__feelWrapRoute\(handler, \{"file":.*"line":6,"name":"PUT","path":"\/api\/items"\}\)/);
   assert.equal(wrapRoute(out.code, FILE, APP_INFO), null, 'never wrapped twice');
   assert.equal(wrapRoute("module.exports = function () {};\n", FILE, APP_INFO), null, 'CommonJS left alone');
+  assert.equal(wrapRoute("export let GET = async () => new Response('a');\n", FILE, APP_INFO), null, 'let left alone');
 });
 
 test('wrapped GET: runs in its request context, header carries route, handler and queries', async () => {

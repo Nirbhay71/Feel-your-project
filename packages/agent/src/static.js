@@ -264,8 +264,9 @@ async function axiosInstanceSink(p, node) {
   return { url: evalString(args[0], node.fn), method: 'GET', base: instance.base };
 }
 
-// Is this identifier an axios instance? → { base } or null. Cached per binding.
-const instanceCache = new Map(); // "file#name" → Promise<{ base } | null>
+// Is this identifier an axios instance? → { base } or null. Cached briefly so
+// edits to axios.create({ baseURL }) show up without restarting the dev server.
+const instanceCache = new Map(); // "file#name" → { at, promise }
 async function axiosInstance(id, file) {
   const binding = id.scope.getBinding(id.node.name);
   if (!binding) return null;
@@ -276,15 +277,15 @@ async function axiosInstance(id, file) {
   const target = importTarget(binding, file); // imported or required from your own code
   if (target) {
     const key = `${target.file}#${target.name}`;
-    if (!instanceCache.has(key)) {
-      instanceCache.set(
-        key,
-        loadFile(target.file)
-          .then(({ ast }) => (ast ? exportedInstance(ast, target.name) : null))
-          .catch(() => null),
-      );
+    const hit = instanceCache.get(key);
+    if (!hit || Date.now() - hit.at >= 3000) {
+      const promise = loadFile(target.file)
+        .then(({ ast }) => (ast ? exportedInstance(ast, target.name) : null))
+        .catch(() => null);
+      instanceCache.set(key, { at: Date.now(), promise });
+      return promise;
     }
-    return instanceCache.get(key);
+    return hit.promise;
   }
   return binding.path.isVariableDeclarator() ? instanceFromInit(binding.path.get('init')) : null;
 }

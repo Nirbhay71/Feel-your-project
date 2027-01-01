@@ -64,7 +64,7 @@ function unexportDeclaration(stmt, s, wanted, wraps) {
   if (!decl) return false;
   const names = [];
   if (decl.type === 'FunctionDeclaration' && wanted.includes(decl.id?.name)) names.push({ name: decl.id.name, line: decl.loc.start.line });
-  if (decl.type === 'VariableDeclaration') {
+  if (decl.type === 'VariableDeclaration' && decl.kind !== 'let') {
     const bound = decl.declarations.flatMap((d) => boundNames(d.id).map((name) => ({ name, line: d.loc.start.line })));
     names.push(...bound.filter((b) => wanted.includes(b.name)));
     // export const GET = …, dynamic = 'force-dynamic' — only some are ours:

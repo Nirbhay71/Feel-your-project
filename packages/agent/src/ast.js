@@ -102,9 +102,13 @@ export function findTopLevelFunction(ast, name) {
   traverse(ast, {
     ExportDefaultDeclaration(p) {
       if (name !== 'default') return;
-      const decl = p.get('declaration');
-      if (decl.isFunction()) found = decl;
-      else if (decl.isIdentifier()) defaultLocal = decl.node.name; // export default Foo;
+      let decl = p.get('declaration');
+      // Unwrap HOC calls like export default memo(forwardRef(Comp)).
+      while (decl?.isCallExpression() && !NOT_A_WRAPPER.test(calleeName(decl.node.callee))) {
+        decl = decl.get('arguments')[0];
+      }
+      if (decl?.isFunction()) found = decl;
+      else if (decl?.isIdentifier()) defaultLocal = decl.node.name; // export default Foo;
       p.stop();
     },
     AssignmentExpression(p) {

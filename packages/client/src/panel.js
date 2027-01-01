@@ -190,8 +190,9 @@ diagnosticsBox.addEventListener('toggle', () => { if (diagnosticsBox.open) check
 // index:  which chain entry the data-flow section is showing
 // shown:  what the code viewer is showing (agent response), for "Open in editor"
 let current = null;
-const sourceCache = new Map(); // query string → agent response
-const reachCache = new Map(); // "file#component" → { functions: Set, direct: Set } of "file#fn"
+const CACHE_TTL = 5000;
+const sourceCache = new Map(); // query string → { at, value }
+const reachCache = new Map(); // "file#component" → { at, value: { functions: Set, direct: Set } }
 
 // Show the panel for a component chain, starting at the clicked component.
 // onFocus(entry) moves the red outline on the page.
@@ -324,8 +325,15 @@ function sameCall(req, call) {
   if (req.method !== call.method) return false;
   const trim = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
   if (req.backend && call.route) return trim(req.backend.path) === trim(call.route.path);
-  const path = new URL(req.url, location.href).pathname;
-  const pattern = new RegExp(`^${call.url.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+')}$`);
+  const path = trim(new URL(req.url, location.href).pathname);
+  const target = trim(call.url.replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]);
+  const esc = (s) => s.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+');
+  const pattern =
+    target === '*'
+      ? /^\/.*$/
+      : target.startsWith('*/')
+        ? new RegExp(`^/(?:.+/)?${esc(target.slice(2))}$`)
+        : new RegExp(`^${esc(target)}$`);
   return pattern.test(path);
 }
 
@@ -875,12 +883,13 @@ function timeAgo(date) {
 
 async function fetchReach({ file, component }) {
   const key = `${file}#${component}`;
-  if (!reachCache.has(key)) {
+  const hit = reachCache.get(key);
+  if (!hit || Date.now() - hit.at >= CACHE_TTL) {
     const q = new URLSearchParams({ file, component });
     const body = await agentJson(agentUrl(`reach?${q}`));
-    reachCache.set(key, { functions: new Set(body.functions), direct: new Set(body.direct) });
+    reachCache.set(key, { at: Date.now(), value: { functions: new Set(body.functions), direct: new Set(body.direct) } });
   }
-  return reachCache.get(key);
+  return reachCache.get(key).value;
 }
 
 // --- Code viewer ------------------------------------------------------------
@@ -909,13 +918,14 @@ async function showCode(params) {
 
 async function fetchSource(params) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null)).toString();
-  if (!sourceCache.has(q)) {
+  const hit = sourceCache.get(q);
+  if (!hit || Date.now() - hit.at >= CACHE_TTL) {
     const res = await fetch(agentUrl(`source?${q}`));
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error ?? res.statusText);
-    sourceCache.set(q, body);
+    sourceCache.set(q, { at: Date.now(), value: body });
   }
-  return sourceCache.get(q);
+  return sourceCache.get(q).value;
 }
 
 // Shiki is loaded only the first time the panel opens, so it doesn't slow

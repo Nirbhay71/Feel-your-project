@@ -355,6 +355,23 @@ test('libsql remote transaction: execute() runs through batch(), but is recorded
   assert.ok(q.error);
 });
 
+test('libsql synchronous throw records error and rethrows', async () => {
+  const { instrumentLibsql } = await import('../packages/node/src/sqlite.js');
+  const { als } = await import('../packages/node/src/context.js');
+  class FakeClient {
+    execute() {
+      throw new Error('sync boom');
+    }
+  }
+  instrumentLibsql([{ FakeClient }]);
+  const client = new FakeClient();
+  const ctx = { queries: [] };
+  assert.throws(() => als.run(ctx, () => client.execute('SELECT 1')), /sync boom/);
+  assert.equal(ctx.queries.length, 1);
+  assert.equal(ctx.queries[0].error, 'sync boom');
+  assert.equal(typeof ctx.queries[0].duration, 'number');
+});
+
 test('drizzle on libsql: the line that built the query, also in a transaction', async () => {
   const { q } = await only('/libsql-drizzle', 'LIBSQL_DRIZZLE');
   assert.match(q.sql, /^select .* from "users"/);

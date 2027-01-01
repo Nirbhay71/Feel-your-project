@@ -43,16 +43,27 @@ function patchConnect(proto) {
 }
 
 // Callback style: pg calls it from the connection's socket, in the context
-// of whoever opened it. Bind it to the running request (see context.js).
+// of whoever opened it. Bind it to the running request (see context.js), and
+// time/record rowCount or error when we have an entry.
 // Streams and cursors ("submittables") report through events instead, and
 // are left alone.
-function bindCallback(args) {
+function bindCallback(args, entry, getStart) {
   if (!als.getStore()) return;
+  const wrap = (cb) => {
+    const bound = bindToRequest(cb);
+    if (!entry) return bound;
+    return function (err, result) {
+      entry.duration ??= performance.now() - getStart();
+      if (err) entry.error = err.message ?? String(err);
+      else entry.rowCount = result?.rowCount ?? null;
+      return bound.apply(this, arguments);
+    };
+  };
   const [config] = args;
-  if (typeof args[1] === 'function') args[1] = bindToRequest(args[1]);
-  else if (typeof args[2] === 'function') args[2] = bindToRequest(args[2]);
+  if (typeof args[1] === 'function') args[1] = wrap(args[1]);
+  else if (typeof args[2] === 'function') args[2] = wrap(args[2]);
   else if (typeof config?.callback === 'function' && typeof config.submit !== 'function') {
-    args[0] = { ...config, callback: bindToRequest(config.callback) }; // a copy: pg writes into it
+    args[0] = { ...config, callback: wrap(config.callback) }; // a copy: pg writes into it
   }
 }
 
@@ -63,7 +74,6 @@ function patch(proto, { tagConnection }) {
     const ctx = als.getStore();
     const args = arguments;
     const sql = typeof config === 'string' ? config : config?.text;
-    bindCallback(args);
 
     // Record it now, while the caller's line is still on the stack.
     // Skipped without a request context, without SQL (e.g. a cursor), or
@@ -76,10 +86,14 @@ function patch(proto, { tagConnection }) {
       ctx.queries.push(entry);
     }
 
+    let start = performance.now();
+    // Bind synchronously so callbacks capture the current request context.
+    bindCallback(args, entry, () => start);
+
     const run = () => {
-      const start = performance.now();
+      start = performance.now();
       const result = original.apply(this, args);
-      // Promise style (await pool.query(...)). Callback style isn't timed.
+      // Promise style (await pool.query(...)). Callback style is timed in bindCallback.
       if (entry && typeof result?.then === 'function') {
         result.then(
           (r) => {

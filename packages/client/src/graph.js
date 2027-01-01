@@ -33,11 +33,13 @@ export function buildGraph({ entry, requests, possible = [], tableInfo }) {
     if (!nodes.has(key)) nodes.set(key, { key, depth: 0, ...props });
     return nodes.get(key);
   };
+  const edgeRank = (kind) => (kind === 'write' ? 4 : kind === 'read' ? 3 : kind === '' ? 2 : kind === 'static write' ? 1 : 0);
   const edge = (from, to, kind = '') => {
     if (from === to) return;
     // Foreign keys have no direction worth drawing twice (a–b == b–a).
     const k = kind === 'fk' ? [from.key, to.key].sort().join('~') : `${from.key}→${to.key}`;
-    if (!edges.has(k)) edges.set(k, { from: from.key, to: to.key, kind });
+    const prev = edges.get(k);
+    if (!prev || (kind !== 'fk' && edgeRank(kind) > edgeRank(prev.kind))) edges.set(k, { from: from.key, to: to.key, kind });
   };
 
   const root = node('component', {

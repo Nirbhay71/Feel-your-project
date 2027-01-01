@@ -189,15 +189,22 @@ function patchLibsql(proto, name) {
     insideLibsql = true;
     try {
       result = original.apply(this, args);
+    } catch (err) {
+      finish(() => ({ error: messageOf(err) }));
+      throw err;
     } finally {
       insideLibsql = false;
     }
     // A batch is sent as a whole: its statements share the timing, and one
     // that fails takes the others with it.
-    result.then(
-      (value) => finish((i) => ({ rowCount: rowCountOf(name === 'batch' ? value?.[i] : value) })),
-      (err) => finish(() => ({ error: messageOf(err) })),
-    );
+    if (typeof result?.then === 'function') {
+      result.then(
+        (value) => finish((i) => ({ rowCount: rowCountOf(name === 'batch' ? value?.[i] : value) })),
+        (err) => finish(() => ({ error: messageOf(err) })),
+      );
+    } else {
+      finish(() => ({}));
+    }
     return result;
   };
   proto[name].__feel = true;

@@ -11,7 +11,7 @@ const SCHEMA = 'public';
 const RECENT = 15;
 
 export function createDb(connectionString) {
-  const pool = new pg.Pool({ connectionString, max: 2, connectionTimeoutMillis: 3000, query_timeout: 10000 });
+  const pool = new pg.Pool({ connectionString, max: 2, connectionTimeoutMillis: 3000, query_timeout: 10000, allowExitOnIdle: true });
 
   async function tableExists(name) {
     const { rowCount } = await pool.query(
@@ -28,7 +28,15 @@ export function createDb(connectionString) {
   let upgrade = null;
   async function auditEnabled() {
     const { rows } = await pool.query(`SELECT to_regclass('${SCHEMA}.feel_audit') IS NOT NULL AS on`);
-    if (rows[0].on) await (upgrade ??= pool.query(AUDIT_SCHEMA));
+    if (rows[0].on) {
+      if (!upgrade) {
+        upgrade = pool.query(AUDIT_SCHEMA).catch((err) => {
+          upgrade = null;
+          throw err;
+        });
+      }
+      await upgrade;
+    }
     return rows[0].on;
   }
 

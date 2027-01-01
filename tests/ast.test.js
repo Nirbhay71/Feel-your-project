@@ -45,6 +45,8 @@ test('findTopLevelFunction: named, default, CommonJS and object members', () => 
     return fn ? fn.node.loc.start.line : null;
   };
   assert.equal(find('export default function useApi() {}', 'default'), 1);
+  assert.equal(find('export default memo(forwardRef(() => null));', 'default'), 1);
+  assert.equal(find('function Comp() {}\nexport default memo(Comp);', 'default'), 1);
   assert.equal(find('function handler() {}\nmodule.exports = handler;', 'default'), 1);
   assert.equal(find('const a = 1;\nexport const api = {\n  getAll: () => 1,\n};', 'api.getAll'), 3);
   assert.equal(find('exports.getX = () => 1;', 'getX'), 1);

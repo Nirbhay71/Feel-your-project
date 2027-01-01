@@ -30,3 +30,30 @@ test('Supabase tables get related tables when metadata becomes available', () =>
   assert.equal(nodes.get('table:users').sub, '2 rows');
   assert.equal(nodes.get('table:teams').kind, 'related');
 });
+
+test('graph edge upgrades from read to write for the same query and table', () => {
+  const req = {
+    method: 'POST',
+    url: '/api/orders',
+    status: 200,
+    duration: 5,
+    backend: {
+      method: 'POST',
+      path: '/api/orders',
+      handlers: [{ file: 'orders.js', line: 1, index: 0, name: 'create' }],
+      queries: [
+        {
+          file: 'orders.js',
+          line: 2,
+          sql: 'WITH u AS (SELECT * FROM orders) UPDATE orders SET x = 1',
+          tables: [
+            { name: 'orders', access: 'read' },
+            { name: 'orders', access: 'write' },
+          ],
+        },
+      ],
+    },
+  };
+  const { edges } = graph(req);
+  assert.equal(edges.get('query:orders.js:2→table:orders').kind, 'write');
+});
