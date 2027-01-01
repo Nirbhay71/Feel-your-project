@@ -21,6 +21,32 @@ function existingFile(dir, names) {
   return files[0];
 }
 
+export function installCommand(manager, packages) {
+  if (manager === 'pnpm' || manager === 'yarn') return { bin: manager, args: ['add', '-D', ...packages] };
+  if (manager === 'bun') return { bin: 'bun', args: ['add', '-d', ...packages] };
+  return { bin: 'npm', args: ['install', '--save-dev', ...packages] };
+}
+
+export function parseArgs(argv) {
+  const out = { options: {}, flags: new Set() };
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    const eq = token.indexOf('=');
+    const key = eq > 0 ? token.slice(0, eq) : token;
+    if (key === '--app' || key === '--backend') {
+      const value = eq > 0 ? token.slice(eq + 1) : argv[++i];
+      if (!value || value.startsWith('--')) throw new Error(`${key} needs a package path.`);
+      out.options[key.slice(2)] = value;
+    } else if (['--help', '--dry-run', '--no-install', '--yes', '--no-backend'].includes(token)) {
+      out.flags.add(token);
+    } else {
+      throw new Error(`Unknown option: ${token}`);
+    }
+  }
+  if (out.options.backend && out.flags.has('--no-backend')) throw new Error('Choose --backend or --no-backend, not both.');
+  return out;
+}
+
 export function planSetup({ root, app, backend = null }) {
   root = fs.realpathSync(root);
   safeFile(root, app.dir);

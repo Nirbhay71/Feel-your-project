@@ -4,10 +4,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { discover } from '../src/detect.js';
-import { planSetup, applyPlan } from '../src/setup.js';
+import { planSetup, applyPlan, installCommand, parseArgs } from '../src/setup.js';
 
-const args = process.argv.slice(2);
-const option = (name) => args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
 const root = fs.realpathSync(process.cwd());
 let input;
 async function ask(question) {
@@ -30,20 +28,14 @@ async function choose(projects, requested, label) {
   return projects[selected - 1];
 }
 try {
-  for (let i = 0; i < args.length; i++) {
-    if (['--app', '--backend'].includes(args[i])) {
-      if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(`${args[i]} needs a package path.`);
-      i++;
-    } else if (!['--help', '--dry-run', '--no-install', '--yes', '--no-backend'].includes(args[i])) throw new Error(`Unknown option: ${args[i]}`);
-  }
-  if (args.includes('--backend') && args.includes('--no-backend')) throw new Error('Choose --backend or --no-backend, not both.');
-  if (args.includes('--help')) {
+  const { options, flags } = parseArgs(process.argv.slice(2));
+  if (flags.has('--help')) {
     console.log('Usage: npx @feel-dev/init [--app path] [--backend path | --no-backend] [--dry-run] [--no-install] [--yes]\nRun from the app or workspace root. Setup previews edits and installation commands before asking for confirmation.');
   } else {
     const projects = discover(root);
-    const app = await choose(projects.filter((p) => p.framework), option('--app'), 'frontend');
+    const app = await choose(projects.filter((p) => p.framework), options.app, 'frontend');
     if (!app) throw new Error('No React + Vite or Next.js app found. Run from your app or workspace root.');
-    const backend = args.includes('--no-backend') ? null : await choose(projects.filter((p) => p.express), option('--backend'), 'backend');
+    const backend = flags.has('--no-backend') ? null : await choose(projects.filter((p) => p.express), options.backend, 'backend');
     const plan = planSetup({ root, app, backend });
     const manager = [app.dir, root].map((dir) => {
       let declared = '';
@@ -52,21 +44,24 @@ try {
     }).find(Boolean) ?? 'npm';
     console.log(`\nDetected ${app.framework === 'next' ? 'Next.js' : 'React + Vite'} in ${path.relative(root, app.dir) || '.'}`);
     for (const e of plan.edits) console.log(`${e.before === null ? 'Create' : 'Update (with backup)'} ${path.relative(root, e.file)}`);
-    for (const item of plan.installs) console.log(`Install in ${path.relative(root, item.cwd) || '.'}: ${item.packages.join(' ')}`);
+    for (const item of plan.installs) {
+      const cmd = installCommand(manager, item.packages);
+      console.log(`Install in ${path.relative(root, item.cwd) || '.'}: ${cmd.bin} ${cmd.args.join(' ')}`);
+    }
     for (const item of plan.manual) console.log(`\nManual step: ${path.relative(root, item.file)}\n${item.message}\n${item.snippet}`);
-    if (!args.includes('--dry-run')) {
-      if (manager !== 'npm' && !args.includes('--no-install')) throw new Error(`${manager} project detected. Run again with --no-install, then install the listed packages using ${manager}; no files were changed.`);
-      const approved = args.includes('--yes') || /^y(?:es)?$/i.test((await ask('Apply the listed edits and installs? [y/N] ')).trim());
+    if (!flags.has('--dry-run')) {
+      const approved = flags.has('--yes') || /^y(?:es)?$/i.test((await ask('Apply the listed edits and installs? [y/N] ')).trim());
       if (approved) {
         applyPlan(plan);
-        if (!args.includes('--no-install')) for (const item of plan.installs) {
-          // Invoke npm's JS CLI directly when available; never interpolate user
-          // paths or arguments into a shell command on Windows.
+        if (!flags.has('--no-install')) for (const item of plan.installs) {
+          const cmd = installCommand(manager, item.packages);
           const npm = process.env.npm_execpath;
-          const result = npm && /npm-cli\.js$/.test(npm)
-            ? spawnSync(process.execPath, [npm, 'install', '--save-dev', ...item.packages], { cwd: item.cwd, stdio: 'inherit' })
-            : process.platform === 'win32' ? null : spawnSync('npm', ['install', '--save-dev', ...item.packages], { cwd: item.cwd, stdio: 'inherit' });
-          if (!result || result.status !== 0) throw new Error(`Edits were saved with backups. Install manually in ${path.relative(root, item.cwd) || '.'}: npm install -D ${item.packages.join(' ')}`);
+          const result = manager === 'npm' && npm && /npm-cli\.js$/.test(npm)
+            ? spawnSync(process.execPath, [npm, ...cmd.args], { cwd: item.cwd, stdio: 'inherit' })
+            : process.platform === 'win32' && manager !== 'bun'
+              ? null
+              : spawnSync(cmd.bin, cmd.args, { cwd: item.cwd, stdio: 'inherit' });
+          if (!result || result.status !== 0) throw new Error(`Edits were saved with backups. Install manually in ${path.relative(root, item.cwd) || '.'}: ${cmd.bin} ${cmd.args.join(' ')}`);
         }
         console.log('\nSetup edits complete. Restart your dev server, Alt + right-click a component, then open Setup checks. Database inspection is optional; configure database in Feel only if needed.');
         if (plan.manual.length) console.log('Finish the manual steps above before expecting the full trace.');
